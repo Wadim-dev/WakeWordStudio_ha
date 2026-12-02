@@ -101,7 +101,7 @@ async def test_urteil_zurueck(gast, api) -> None:
     assert r["geaendert"] == 0
     # only clean values are taken
     for schlecht in ([1], {"a1": 5}, {"a1": {"urteil": "falsch"}}, {"a1": {"urteil": "wort", "bewertet": "<b>"}},
-                     {"a1": {"urteil": "wort", "bewertet": 5}}, {str(i): {"urteil": None} for i in range(51)}):
+                     {"a1": {"urteil": "wort", "bewertet": 5}}, {str(i): {"urteil": None} for i in range(20001)}):
         assert (await gast.post(url, json={"wort": "hey_lumi", "zurueck": schlecht})).status == 400
     await gast.post(url, json={"wort": "hey_lumi", "zurueck": {"a1": {"urteil": "wort", "auto": "ja", "person": "<i>" + "x" * 80}}})
     assert "auto" not in a and len(a["person"]) == 40 and a["bewertet"]

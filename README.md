@@ -95,6 +95,14 @@ Listen, then tap *said* or *not said* – or use the keyboard (**Space** play ·
 
 **History, one category at a time:** above the list, chips filter by device, kind (*Woke up*, *Woke up, then cancelled*, *Near miss*, *Noise*, uploaded, recorded), person and *Nothing clear heard*; each chip shows how many you will see after tapping it, and they combine (for example *Kitchen* + *Near miss* + *Nothing clear heard*). *Play next right away* and the keys (*Space*, *1*, *2*, *0*, *3*, *↑ ↓*, *Backspace* to undo) work here just like in *Review*: answer, and the next recording starts by itself. *Mark all … open as unusable* (in History with *Nothing clear heard*, and on the *Review* page) clears unanswered recordings in which speech recognition heard nothing clear in one tap, after asking. It never touches your own answers and never a recording where the device woke up: that may be a real false wake, the most valuable recording to train against, or your word said too quietly for speech recognition, so it stays for you to listen to. Unusable recordings are deleted within the hour; until then you can change the answer in *History → All*.
 
+**One word, several devices:** when two or more devices kept the same spoken moment, each recording says *Also heard by: Kitchen 0.97 · Living room 0.93*. Tap a device to hear its recording, *Show this moment* to see them side by side. If their answers differ, both get a hint; you decide, nothing is answered for you.
+
+<p align="center"><img src="https://raw.githubusercontent.com/Wadim-dev/WakeWordStudio_ha/main/docs/images/same-moment.png" alt="The same moment on several devices" width="900"></p>
+
+**By time and version:** chips for *Today*, *Yesterday*, *3 days*, *7 days*, *Since the last training run* and a *Custom range*, plus one chip per model version that was on the devices at that time, narrow *History* (and the table on the *Quality* page) further. With a time range chosen you can answer all open device recordings in it at once as *Not said* or *Unusable*, for example the evening the TV was on: the studio first says how many it would answer and how many it leaves (every recording where the word or something like it was heard, and wakes nobody listened to yet), then asks. One *Undo* takes the whole step back.
+
+<p align="center"><img src="https://raw.githubusercontent.com/Wadim-dev/WakeWordStudio_ha/main/docs/images/time-range.png" alt="History: time range, version and answering a whole range" width="900"></p>
+
 <p align="center"><img src="https://raw.githubusercontent.com/Wadim-dev/WakeWordStudio_ha/main/docs/images/history.gif" alt="History: filter, listen, answer, the next one plays by itself" width="900"></p>
 <p align="center"><img src="https://raw.githubusercontent.com/Wadim-dev/WakeWordStudio_ha/main/docs/images/history.png" alt="History with filters" width="900"></p>
 
@@ -136,7 +144,7 @@ While it runs, the *Training* page shows the run as a path of stations (ingredie
 
 <p align="center"><img src="https://raw.githubusercontent.com/Wadim-dev/WakeWordStudio_ha/main/docs/images/quality.png" alt="Quality page" width="900"></p>
 
-Everyday detection and a bar per condition (quiet, soft, reverb, music, TV, all at once), the hard test with its four conditions, the newest measurement of the active version (every run tests it again), false wakes per hour of speech and of music/noise, results per person, a **table of your answers against the device's confidence** (cells where you and the model strongly disagree are outlined – tap one to listen to exactly those recordings and decide again), how the devices did in daily use – and the **threshold, adjusted by itself**: on rollout the devices get the value the version was tested with, afterwards it follows your answers to recordings of that version (never more than 0.03 below the tested value). Switch it off in Training → Automatic to apply the suggestion yourself. Or set **your own threshold** right there (− / + in steps of 0.01, *Set*); it then stays until you change it. Every version stays available and can be rolled back.
+Everyday detection and a bar per condition (quiet, soft, reverb, music, TV, all at once), the hard test with its four conditions, the newest measurement of the active version (every run tests it again), false wakes per hour of speech and of music/noise, results per person, a **table of your answers against the device's confidence** (cells where you and the model strongly disagree are outlined – tap one to listen to exactly those recordings and decide again; *Back to Quality* in History brings you back to the same cell. The table can be limited to a time range and to one model version, for example only the recordings since the last training run), how the devices did in daily use – and the **threshold, adjusted by itself**: on rollout the devices get the value the version was tested with, afterwards it follows your answers to recordings of that version (never more than 0.03 below the tested value). Switch it off in Training → Automatic to apply the suggestion yourself. Or set **your own threshold** right there (− / + in steps of 0.01, *Set*); it then stays until you change it. Every version stays available and can be rolled back.
 
 <p align="center"><img src="https://raw.githubusercontent.com/Wadim-dev/WakeWordStudio_ha/main/docs/images/threshold.png" alt="Setting your own threshold" width="900"></p>
 
@@ -288,7 +296,7 @@ No entity polls. Devices with wake clips are asked every two minutes and right a
 | Problem | Solution |
 |---|---|
 | Device missing | It needs a *Wake word* select in ESPHome. Devices without wake clips are listed too, with a note. |
-| *Device not found* repair | The device was renamed, replaced or is offline. Choose it again under the word → Word → Devices and slot. |
+| *Device not found* repair | The device was replaced or is offline. A renamed device is followed by itself (word, room response and recordings move to the new name); only if it was renamed before 1.0.54 and the match is not clear, choose it again under the word → Word → Devices and slot. |
 | *No trainer connected* repair | Start the trainer app or container; check the key under Settings → Trainer. |
 | Training stopped with *trainer did not report back* | The trainer restarted (update, out of memory). It adapts to memory by itself; start the run again. |
 | New version not on the device | Restart Home Assistant (repair message *New wake word version ready*); the word is then selected by itself. You can also use *Select on the devices* on the word page. |
