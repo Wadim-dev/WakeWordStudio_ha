@@ -810,6 +810,10 @@ class Zentrale:
         self._sammeln_spaeter = None
         self._zaehler_beobachten()
         self._verlorene_laeufe()
+        try:
+            await self.geraete_umzug()
+        except Exception:
+            _LOGGER.exception("Following a renamed device failed")
         self.reparaturen_pruefen()
         await self.jetzt_holen()
 
@@ -868,6 +872,67 @@ class Zentrale:
         vergleich = wort.speicher.daten["training"].get("vergleich")
         wort.speicher.daten["training"] = {"phase": "bereit"}
         self.auftrag(wort.id, "fortsetzen", sparsam=n, vergleich=vergleich)
+
+    async def geraete_umzug(self) -> list[tuple[str, str]]:
+        """A device that got a new name in ESPHome is still the same device: its word, room sound and recordings
+        follow by themselves, and nobody is told that it is missing.
+
+        The studio remembers the ESPHome config entry of every device it has seen; a rename keeps that entry. For a
+        device renamed before the studio remembered it, there is one safe sign left: exactly one device that no
+        word uses has the missing device's word selected on the same slot.
+        Returns the moves made as (old node, new node)."""
+        eintraege = esphome_eintraege(self.hass)
+        bekannt: dict[str, str] = self.daten.setdefault("geraete_ids", {})
+        nach_id = {e.entry_id: k for k, e in eintraege.items()}
+        benutzt = self.benutzte_geraete()
+        umzuege: list[tuple[str, str]] = []
+        for alt in sorted((benutzt | set(self.raeume.stand)) - set(eintraege)):
+            neu = nach_id.get(bekannt.get(alt, ""))
+            if neu is None and alt in benutzt and alt not in bekannt:
+                neu = self._umbenannt_erraten(alt, set(eintraege) - set(bekannt) - {n for _, n in umzuege})
+            if neu is None or neu == alt:
+                continue
+            umzuege.append((alt, neu))
+        geaendert = False
+        for alt, neu in umzuege:
+            _LOGGER.info("Device %s is now called %s: word, room sound and recordings follow", alt, neu)
+            for wort in self.woerter.values():
+                if alt in wort.geraete and neu not in wort.geraete:
+                    wort.cfg["geraete"] = {(neu if k == alt else k): v for k, v in wort.geraete.items()}
+                await self.hass.async_add_executor_job(wort.speicher.knoten_umziehen, alt, neu)
+                self._fehlt_seit.pop((wort.id, alt), None)
+            await self.hass.async_add_executor_job(self.raeume.umziehen, alt, neu)
+            self.sammler.fehler.pop(alt, None)
+            bekannt.pop(alt, None)
+            geaendert = True
+        for knoten, eintrag in eintraege.items():
+            if bekannt.get(knoten) != eintrag.entry_id:
+                bekannt[knoten] = eintrag.entry_id
+                geaendert = True
+        if geaendert:
+            await self.hass.async_add_executor_job(self.speichern)
+        if umzuege:
+            self._zaehler_beobachten()
+            self.geaendert()
+        return umzuege
+
+    def _umbenannt_erraten(self, alt: str, kandidaten: set[str]) -> str | None:
+        """For a rename from before the studio remembered config entries: the one never seen device that has the
+        missing device's word selected on the same slot, with that slot not used by a word yet. Two or more such
+        devices: no guess."""
+        treffer = set()
+        for wort in self.woerter.values():
+            platz = wort.geraete.get(alt)
+            if platz is None:
+                continue
+            for knoten in kandidaten:
+                if any(w.geraete.get(knoten) == platz for w in self.woerter.values()):
+                    continue  # that slot already belongs to a word
+                ent = self.wortwahl_entitaet(knoten, platz)
+                zustand = self.hass.states.get(ent) if ent else None
+                if zustand is not None and zustand.state == wort.anzeige:
+                    treffer.add(knoten)
+        return treffer.pop() if len(treffer) == 1 else None
 
     @callback
     def reparaturen_pruefen(self) -> None:
@@ -1268,6 +1333,7 @@ class Zentrale:
                 wort = self.woerter[wid]
                 await self.auswaehlen(wort)
                 wort.speicher.daten["aktiv_seit"] = jetzt()
+                wort.speicher.einspielung_jetzt()
                 schwelle = wort.speicher.aktive_schwelle()
                 if wort.cfg.get("schwelle_automatisch") and schwelle is not None:
                     await self._schwelle_auto(wort, schwelle, "test")

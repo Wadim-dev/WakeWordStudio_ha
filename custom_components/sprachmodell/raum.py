@@ -109,6 +109,16 @@ class Raeume:
             shutil.rmtree(self._pfad(knoten), ignore_errors=True)
             self.stand.pop(sichere_id(knoten), None)
 
+    def umziehen(self, alt: str, neu: str) -> bool:
+        """A device got a new node name: its room sound follows. Nothing happens if the new name already has one."""
+        with self._sperre:
+            von, nach = self._pfad(alt), self._pfad(neu)
+            if not os.path.isdir(von) or os.path.exists(nach) or von == nach:
+                return False
+            os.rename(von, nach)
+            self.stand[sichere_id(neu)] = self.stand.pop(sichere_id(alt), [])
+            return True
+
     def datei(self, knoten: str, rid: str) -> str | None:
         rid = sichere_id(rid)
         if not any(e["id"] == rid for e in self.stand.get(sichere_id(knoten), [])):

@@ -219,6 +219,8 @@ def _wort_daten(z: Zentrale, wort: Wort) -> dict[str, Any]:
         "schwellen": z.schwellen_jetzt(wort),
         "dauer": z.dauer(wort),
         "neu_seit_lauf": wort.neue_seit_letztem_lauf(),
+        "letzter_lauf": sp.letzter_lauf(),
+        "einspielungen": sp.einspielungen()[-40:],
         "ordner": sp.ordner,
     }
 
@@ -259,11 +261,50 @@ class ListeAnsicht(HomeAssistantView):
             seite = max(0, int(q.get("seite", 0) or 0))
         except ValueError:
             seite = 0
+        zeit, version = _zeitraum(wort, q)
         return self.json(wort.speicher.liste(
             q.get("filter", "offen"), q.get("echo") or None, q.get("art") or None,
             seite, zelle=zelle, sortierung=q.get("sort") or None,
             typ=q.get("typ") or None, person=q.get("person") or None, nichts=q.get("nichts") == "1",
+            zeit=zeit, version=version, moment=sichere_id(q["moment"]) if q.get("moment") else None,
         ))
+
+
+def _zeitraum(wort: Wort, q: Any) -> tuple[tuple[float | None, float | None] | None, int | None]:
+    """Time range and version from a request: ab/bis as ISO times, lauf=1 for "since the last training run",
+    version as a number. Anything else is refused."""
+    grenzen: list[float | None] = []
+    for name in ("ab", "bis_zeit"):
+        wert = q.get(name)
+        if not wert:
+            grenzen.append(None)
+            continue
+        try:
+            grenzen.append(datetime.fromisoformat(str(wert).replace("Z", "+00:00")).timestamp())
+        except (TypeError, ValueError, OverflowError) as err:
+            raise _fehler(web.HTTPBadRequest, "ungueltig") from err
+    if str(q.get("lauf") or "") == "1" and (lauf := wort.speicher.letzter_lauf()):
+        seit = datetime.fromisoformat(lauf.replace("Z", "+00:00")).timestamp()
+        grenzen[0] = seit if grenzen[0] is None else max(seit, grenzen[0])
+    version = None
+    if q.get("version") not in (None, ""):
+        try:
+            version = int(str(q.get("version")))
+        except ValueError as err:
+            raise _fehler(web.HTTPBadRequest, "ungueltig") from err
+    return (None if grenzen == [None, None] else (grenzen[0], grenzen[1])), version
+
+
+class TabelleAnsicht(HomeAssistantView):
+    """The table "your answer against the device's score" for a time range or a version."""
+
+    url = "/api/sprachmodell/tabelle"
+    name = "api:sprachmodell:tabelle"
+
+    async def get(self, request: web.Request) -> web.Response:
+        wort = _wort(_zentrale(request), request.query.get("wort"))
+        zeit, version = _zeitraum(wort, request.query)
+        return self.json(await request.app[KEY_HASS].async_add_executor_job(wort.speicher.tabelle, zeit, version))
 
 
 class AudioAnsicht(HomeAssistantView):
@@ -306,8 +347,9 @@ class UrteilAnsicht(HomeAssistantView):
 
 
 def _staende(wert: Any) -> dict[str, dict[str, Any]]:
-    """What "Undo" sends back: per recording the answer it had before. Checked value by value, at most 50."""
-    if not isinstance(wert, dict) or len(wert) > 50:
+    """What "Undo" sends back: per recording the answer it had before (many after a bulk answer). Checked value by
+    value."""
+    if not isinstance(wert, dict) or len(wert) > 20000:
         raise _fehler(web.HTTPBadRequest, "einstellung_ungueltig")
     aus: dict[str, dict[str, Any]] = {}
     for aid, stand in wert.items():
@@ -546,6 +588,20 @@ class AktionAnsicht(HomeAssistantView):
                 await hass.async_add_executor_job(wort.speicher.urteilen, ids, VERWORFEN, None)
             z.erinnern()
             return {"n": len(ids)}
+        elif aktion in ("zeitraum_vorschau", "zeitraum_urteil"):
+            # bulk answer for a time range in History; without a range it would be "everything", so that is refused
+            zeit, version = _zeitraum(wort, daten)
+            urteil = str(daten.get("urteil"))
+            if zeit is None or urteil not in (KEIN_WORT, VERWORFEN):
+                raise ValueError("ungueltig")
+            ids, bleiben = await hass.async_add_executor_job(lambda: wort.speicher.zeitraum_sammeln(
+                wort.wort, urteil, filter_=str(daten.get("filter") or "alle"), echo=_text(daten.get("echo"), 200),
+                typ=_text(daten.get("typ"), 40), person=_text(daten.get("person"), 40), zeit=zeit, version=version))
+            vorher: dict[str, dict[str, Any]] = {}
+            if aktion == "zeitraum_urteil" and ids:
+                await hass.async_add_executor_job(wort.speicher.urteilen, ids, urteil, None, vorher)
+                z.erinnern()
+            return {"n": len(ids), "bleiben": bleiben, "vorher": vorher}
         elif aktion == "vorschlaege_uebernehmen":
             offen = [a for a in wort.speicher.offen() if a.get("vorschlag")]
             if daten.get("ids"):
@@ -811,7 +867,7 @@ def ansichten_anmelden(hass: HomeAssistant) -> None:
         return
     hass.data[_ANGEMELDET] = True
     for ansicht in (
-        DatenAnsicht, ListeAnsicht, AudioAnsicht, UrteilAnsicht, HochladenAnsicht, AufnahmeAnsicht,
+        DatenAnsicht, ListeAnsicht, TabelleAnsicht, AudioAnsicht, UrteilAnsicht, HochladenAnsicht, AufnahmeAnsicht,
         AktionAnsicht, RaumAnsicht, RaumAudio, TrainerAuftrag, TrainerListe, TrainerAudio, TrainerRaum, TrainerModell,
         TrainerStatus,
         TrainerErgebnis, TrainerGehoert, TrainerVergleich, ClipsAnsicht, ClipsPing,

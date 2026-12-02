@@ -13,6 +13,7 @@ hier sind blockierend und laufen im Executor.
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from datetime import UTC, datetime
 import hashlib
 import io
@@ -53,6 +54,9 @@ def _zeit(text: str | None) -> float:
         return 0.0
 
 
+# Recordings of several devices this close together are one spoken moment (one "Alexa", heard in three rooms)
+MOMENT_S = 4.0
+
 TABELLE_GRENZEN = [0.0, 0.5, 0.7, 0.8, 0.85, 0.9, 0.93, 0.95, 0.97, 0.99, 1.01]
 TABELLE_ZEILEN = ("wort", "verpasst", "kein_wort", "offen")
 
@@ -64,6 +68,29 @@ def _zweifel(a: dict[str, Any]) -> float | None:
         return None
     score = min(1.0, max(0.0, float(score)))
     return 1.0 - score if a["urteil"] == WORT else score
+
+
+class _Momente:
+    """Finds what other devices kept within the same few seconds as a recording."""
+
+    def __init__(self, aufnahmen: list[dict[str, Any]]) -> None:
+        mit_zeit = [(t, a) for a in aufnahmen if a.get("quelle") == "echo" and (t := _zeit(a.get("zeit"))) > 0]
+        mit_zeit.sort(key=lambda x: x[0])
+        self._zeiten = [t for t, _ in mit_zeit]
+        self._aufnahmen = [a for _, a in mit_zeit]
+
+    def andere(self, a: dict[str, Any] | None) -> list[dict[str, Any]]:
+        """Recordings of OTHER devices in the same moment, loudest (highest score) first."""
+        if not a or a.get("quelle") != "echo" or (t := _zeit(a.get("zeit"))) <= 0:
+            return []
+        selbst = a.get("knoten") or a.get("echo")
+        von, bis = bisect_left(self._zeiten, t - MOMENT_S), bisect_right(self._zeiten, t + MOMENT_S)
+        andere = [b for b in self._aufnahmen[von:bis] if b is not a and (b.get("knoten") or b.get("echo")) != selbst]
+        return sorted(andere, key=lambda b: -(b["score"] if isinstance(b.get("score"), int | float) else -1.0))
+
+    def kurz(self, a: dict[str, Any]) -> list[dict[str, Any]]:
+        return [{"id": b["id"], "echo": b.get("echo"), "score": b.get("score"), "urteil": b.get("urteil"),
+                 "art": b.get("art")} for b in self.andere(a)]
 
 
 def _zeile(a: dict[str, Any]) -> str | None:
@@ -289,6 +316,20 @@ class Speicher:
                     a["echo"], a["knoten"] = namen[knoten], knoten
                     geaendert = True
         return geaendert
+
+    def knoten_umziehen(self, alt: str, neu: str) -> int:
+        """A device got a new node name in ESPHome: its recordings follow (the ids keep the old name)."""
+        n = 0
+        with self._sperre:
+            for a in self.daten["aufnahmen"].values():
+                if a.get("quelle") != "echo":
+                    continue
+                if a.get("knoten") == alt or (not a.get("knoten") and str(a.get("id", "")).startswith(sichere_id(alt) + "-")):
+                    a["knoten"] = neu
+                    n += 1
+            if n:
+                self.speichern()
+        return n
 
     def vorschlaege(self) -> None:
         """Vorschlag je offener Geraete-Aufnahme: die Zentrale raet, man bestaetigt.
@@ -593,8 +634,23 @@ class Speicher:
     def liste(self, filter_: str, echo: str | None, art: str | None,
               seite: int, je_seite: int = 60, zelle: tuple[str, float, float] | None = None,
               sortierung: str | None = None, typ: str | None = None, person: str | None = None,
-              nichts: bool = False) -> dict[str, Any]:
+              nichts: bool = False, zeit: tuple[float | None, float | None] | None = None,
+              version: int | None = None, moment: str | None = None) -> dict[str, Any]:
+        """zeit: (from, to) as timestamps, either may be None. version: only recordings made while that version
+        was on the devices. moment: only this recording and what other devices kept within the same seconds."""
         alle = list(self.daten["aufnahmen"].values())
+        momente = _Momente(alle)
+        if moment:
+            kern = self.daten["aufnahmen"].get(moment)
+            alle = [kern, *momente.andere(kern)] if kern else []
+            filter_ = "alle"
+        if zeit and (zeit[0] is not None or zeit[1] is not None):
+            alle = [a for a in alle if (zeit[0] is None or _zeit(a.get("zeit")) >= zeit[0])
+                    and (zeit[1] is None or _zeit(a.get("zeit")) < zeit[1])]
+        log = self.einspielungen()
+        nr_von: dict[str, int | None] = {}
+        if log:
+            nr_von = {a["id"]: self.version_zur_zeit(a.get("zeit"), log) for a in alle if a.get("quelle") == "echo"}
         if zelle:  # one cell of the table on the quality page: row and score range
             zeile, von, bis = zelle
             alle = [a for a in alle if _zeile(a) == zeile and isinstance(a.get("score"), int | float)
@@ -615,8 +671,10 @@ class Speicher:
             return ((ohne == "echo" or not echo or a.get("echo") == echo)
                     and (ohne == "typ" or not typ or _typ(a) == typ)
                     and (ohne == "person" or not person or a.get("person") == person)
-                    and (ohne == "nichts" or not nichts or _nichts_gehoert(a)))
+                    and (ohne == "nichts" or not nichts or _nichts_gehoert(a))
+                    and (ohne == "version" or version is None or nr_von.get(a["id"]) == version))
 
+        versionen: dict[int, int] = {}
         echos: dict[str, int] = {}
         arten: dict[str, int] = {}
         personen: dict[str, int] = {}
@@ -627,6 +685,9 @@ class Speicher:
                 arten[_typ(a)] = arten.get(_typ(a), 0) + 1
             if a.get("person") and passt(a, "person"):
                 personen[a["person"]] = personen.get(a["person"], 0) + 1
+            nr = nr_von.get(a["id"])
+            if nr is not None and passt(a, "version"):
+                versionen[nr] = versionen.get(nr, 0) + 1
         nichts_n = sum(1 for a in alle if _nichts_gehoert(a) and passt(a, "nichts"))
         alle = [a for a in alle if passt(a, "")]
         nichts_offen = sum(1 for a in alle if _nichts_sammeln(a))
@@ -652,22 +713,54 @@ class Speicher:
             "personen": personen,
             "nichts": nichts_n,
             "nichts_offen": nichts_offen,
+            "versionen": {str(nr): n for nr, n in sorted(versionen.items())},
             "gesamt": len(alle),
             "seite": seite,
             "seiten": seiten,
-            "eintraege": alle[seite * je_seite:(seite + 1) * je_seite],
+            # what other devices kept in the same seconds goes along (a copy: the stored recording stays as it is)
+            "eintraege": [{**a, "auch": auch} if (auch := momente.kurz(a)) else a
+                          for a in alle[seite * je_seite:(seite + 1) * je_seite]],
         }
 
-    def tabelle(self) -> dict[str, Any]:
+    def zeitraum_sammeln(self, wort: str, urteil: str, **filter_: Any) -> tuple[list[str], int]:
+        """Bulk answer for a time range in History ("we only watched TV between 8 and 10"): the unanswered device
+        recordings the list shows with the same filters. Left for your ear, and counted: a recording in which the
+        word or something like it was heard, and a wake speech recognition has not listened to yet. "Unusable"
+        never takes a wake at all (a false wake is the most valuable recording to train against).
+        Returns (ids, how many stay)."""
+        treffer = self.liste(seite=0, je_seite=1_000_000, art=None, **filter_)["eintraege"]
+        ids: list[str] = []
+        bleiben = 0
+        for a in treffer:
+            if a.get("urteil") or a.get("quelle") != "echo":
+                continue
+            gehoert = a.get("gehoert")
+            wach = a.get("art") in ("wake", "mistake")
+            if (gehoert and (wort_gehoert(gehoert, wort) or wort_aehnlich(gehoert, wort))) \
+                    or (wach and (gehoert is None or urteil == VERWORFEN)):
+                bleiben += 1
+            else:
+                ids.append(a["id"])
+        return ids, bleiben
+
+    def tabelle(self, zeit: tuple[float | None, float | None] | None = None,
+                version: int | None = None) -> dict[str, Any]:
         """Device recordings by your answer (rows) and the device's score (columns), for all devices and per device.
-        Cells where you and the model disagree strongly are worth listening to again."""
+        Cells where you and the model disagree strongly are worth listening to again.
+        zeit and version narrow it like in the list."""
         def leer() -> dict[str, list[int]]:
             return {z: [0] * (len(TABELLE_GRENZEN) - 1) for z in TABELLE_ZEILEN}
 
         aus: dict[str, dict[str, list[int]]] = {"": leer()}
+        log = self.einspielungen() if version is not None else []
         for a in self.daten["aufnahmen"].values():
             zeile, score = _zeile(a), a.get("score")
             if zeile is None or not isinstance(score, int | float):
+                continue
+            if zeit and ((zeit[0] is not None and _zeit(a.get("zeit")) < zeit[0])
+                         or (zeit[1] is not None and _zeit(a.get("zeit")) >= zeit[1])):
+                continue
+            if version is not None and self.version_zur_zeit(a.get("zeit"), log) != version:
                 continue
             spalte = next((i for i in range(len(TABELLE_GRENZEN) - 1) if score < TABELLE_GRENZEN[i + 1]), None)
             if spalte is None:
@@ -798,6 +891,47 @@ class Speicher:
             self.speichern()
             return eintrag
 
+    def einspielungen(self) -> list[dict[str, Any]]:
+        """Which version was on the devices when: [{nr, zeit}], oldest first. Kept as a log from 1.0.54 on; for
+        the time before, the last rollout of each version is all that is known (a version rolled out twice only
+        has its later time)."""
+        log = self.daten.get("einspielungen")
+        if isinstance(log, list):
+            return [e for e in log if isinstance(e, dict) and e.get("zeit") and e.get("nr") is not None]
+        alt = [{"nr": v["nr"], "zeit": v["eingespielt"]} for v in self.daten["versionen"] if v.get("eingespielt")]
+        return sorted(alt, key=lambda e: _zeit(e["zeit"]))
+
+    def _einspielung_merken(self, nr: int) -> None:
+        """Note a rollout in the log (call with the lock held, before the version's own time is changed)."""
+        log = self.einspielungen()
+        log.append({"nr": nr, "zeit": jetzt()})
+        self.daten["einspielungen"] = log[-200:]
+
+    def einspielung_jetzt(self) -> None:
+        """The devices switch to the rolled out version only now (after the restart): the log follows."""
+        with self._sperre:
+            log = self.einspielungen()
+            if log and log[-1]["nr"] == self.daten.get("aktiv"):
+                log[-1]["zeit"] = jetzt()
+                self.daten["einspielungen"] = log
+
+    def version_zur_zeit(self, zeit: str | None, log: list[dict[str, Any]] | None = None) -> int | None:
+        """The version that was on the devices when a recording was made."""
+        t = _zeit(zeit)
+        nr = None
+        for e in self.einspielungen() if log is None else log:
+            if _zeit(e["zeit"]) > t:
+                break
+            nr = e["nr"]
+        return nr
+
+    def letzter_lauf(self) -> str | None:
+        """When the last training run ended."""
+        for lauf in reversed(self.daten["laeufe"]):
+            if lauf.get("ende") or lauf.get("start"):
+                return str(lauf.get("ende") or lauf.get("start"))
+        return None
+
     def aktiv_seit(self) -> str | None:
         """Since when the active version is on the devices (after the restart), else when it was rolled out."""
         if self.daten.get("aktiv_seit"):
@@ -860,6 +994,7 @@ class Speicher:
         with open(os.path.join(ziel, modell_id + ".json"), "w", encoding="utf-8") as datei:
             json.dump(beschreibung, datei, ensure_ascii=False, indent=2)
         with self._sperre:
+            self._einspielung_merken(nr)
             for v in self.daten["versionen"]:
                 if v["nr"] == nr:
                     v["eingespielt"] = jetzt()
@@ -886,6 +1021,7 @@ class Speicher:
             pass
         eintrag = self.version_neu(roh, bericht)
         with self._sperre:
+            self._einspielung_merken(eintrag["nr"])
             eintrag["status"] = "aktiv"
             eintrag["eingespielt"] = jetzt()
             self.daten["aktiv"] = eintrag["nr"]
