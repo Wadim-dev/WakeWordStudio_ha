@@ -10,7 +10,7 @@ const TEXTE_DA = import(`./sprachmodell-texte.js${new URL(import.meta.url).searc
   .then((m) => { TEXTE = m.TEXTE; SPRACHNAMEN = m.SPRACHNAMEN; })
   .catch((e) => console.error('Wake Word Studio: texts could not be loaded', e));
 
-const VERSION = '1.0.53';
+const VERSION = '1.0.54';
 const KURVE_VERSIONEN = 12; // how many of the newest versions the curve shows
 const REPO = 'https://github.com/Wadim-dev/WakeWordStudio_ha';
 const BILD = 'ghcr.io/wadim-dev/wake-word-studio-trainer:latest';
@@ -345,6 +345,10 @@ table.tb th,table.tb td{border:0;padding:0;vertical-align:middle}
 .tb-z:hover{transform:scale(1.08)}
 .tb-z.leer{background:rgba(var(--rgb-primary-text-color,0,0,0),.04);cursor:default}.tb-z.leer:hover{transform:none}
 .tb-z.auff{outline:2px solid var(--warning-color,#ff9800);outline-offset:-2px;font-weight:600}
+.tb-z.her{outline:3px solid var(--primary-color);outline-offset:-3px;font-weight:700}
+.e-auch{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 10px}.e-auch>.klein{display:inline-flex;align-items:center;gap:4px}
+.e-auch-c{padding:3px 9px;font-size:12px}.e-auch-c.u-wort{color:var(--success-color,#4caf50)}.e-auch-c.u-kein_wort{color:var(--error-color,#f44336)}.e-auch-c.u-verworfen{color:var(--secondary-text-color)}
+.e-anders{flex-wrap:wrap}.v-frei input{font:inherit;color:inherit;background:rgba(var(--rgb-primary-text-color,0,0,0),.06);border:1px solid var(--divider-color);border-radius:8px;padding:5px 8px;max-width:100%;color-scheme:light dark}.v-frei label{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.v-sammel{align-items:center}
 .tb-muster{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px}.tb-muster.auff{outline:2px solid var(--warning-color,#ff9800);outline-offset:-2px}.tb-muster.sw{background:var(--primary-color)}
 @media (max-width:600px){main{padding:12px 8px 80px}.eintrag{grid-template-columns:44px minmax(0,1fr);gap:10px;padding:10px}.spielen{width:44px;height:44px}button.k kbd{display:none}}
 .raum{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:12px;border-radius:14px;background:linear-gradient(120deg,rgba(var(--rgb-primary-color,3,169,244),.07),rgba(var(--rgb-primary-color,3,169,244),.02))}
@@ -643,7 +647,7 @@ class SprachmodellPanel extends HTMLElement {
     this.attachShadow({ mode: 'open' });
     this._daten = null;
     this._liste = null;
-    this._filter = { echo: '', verlauf: 'bewertet', seite: 0, urteil: '', sort: '', typ: '', person: '', nichts: false };
+    this._filter = { echo: '', verlauf: 'bewertet', seite: 0, urteil: '', sort: '', typ: '', person: '', nichts: false, zeit: '', zvon: '', zbis: '', version: '', moment: null };
     this._person = this._merk('person') || '';
     this._autoplay = this._merk('autoplay') !== '0';
     this._blobs = new Map();
@@ -714,7 +718,7 @@ class SprachmodellPanel extends HTMLElement {
       if (wort !== this._wortId) { this._takesJe = this._takesJe || {}; if (this._wortId) this._takesJe[this._wortId] = this._rec.takes; this._rec.takes = (wort && this._takesJe[wort]) || []; }
       // filters belong to one word: another word has other devices and people, a filter kept from the last one
       // would hide its recordings without showing why
-      if (wort !== this._wortId) { Object.assign(this._filter, { echo: '', seite: 0, urteil: '', sort: '', typ: '', person: '', nichts: false, zelle: null }); this._tbEcho = ''; this._aktiv = 0; }
+      if (wort !== this._wortId) { Object.assign(this._filter, { echo: '', seite: 0, urteil: '', sort: '', typ: '', person: '', nichts: false, zelle: null, zeit: '', zvon: '', zbis: '', version: '', moment: null }); this._tbEcho = ''; this._tbHer = null; this._vonQualitaet = null; this._aktiv = 0; }
       else if (neu !== this._reiter) { this._filter.seite = 0; this._aktiv = 0; }
       this._schnitt = null; this._spaeter = false;
       this._reiter = neu; this._wortId = wort;
@@ -835,7 +839,9 @@ class SprachmodellPanel extends HTMLElement {
       const ew = this._wortId ? '&wort=' + encodeURIComponent(this._wortId) : '';
       const ef = this._filter.echo ? '&echo=' + encodeURIComponent(this._filter.echo) : '';
       if (this._daten.wort && this._reiter === 'pruefen') this._liste = await this._api('GET', 'liste?filter=offen' + ew + ef);
-      if (this._daten.wort && this._reiter === 'verlauf') { const z = this._filter.zelle; this._liste = await this._api('GET', (z ? `liste?filter=alle&zeile=${encodeURIComponent(z.zeile)}&von=${encodeURIComponent(z.von)}&bis=${encodeURIComponent(z.bis)}&seite=${this._filter.seite}` : `liste?filter=${this._filter.verlauf}&seite=${this._filter.seite}${this._filter.verlauf === 'bewertet' ? (this._filter.urteil ? '&art=' + this._filter.urteil : '') + (this._filter.sort ? '&sort=' + this._filter.sort : '') : ''}${this._verlaufFilter()}`) + ew + (z ? (z.echo ? '&echo=' + encodeURIComponent(z.echo) : '') : ef)); if (this._liste && typeof this._liste.seite === 'number') this._filter.seite = this._liste.seite; }
+      if (this._daten.wort && this._reiter === 'verlauf') { const z = this._filter.zelle, mo = this._filter.moment; this._liste = await this._api('GET', (mo ? `liste?filter=alle&moment=${encodeURIComponent(mo.id)}&seite=${this._filter.seite}` : z ? `liste?filter=alle&zeile=${encodeURIComponent(z.zeile)}&von=${encodeURIComponent(z.von)}&bis=${encodeURIComponent(z.bis)}&seite=${this._filter.seite}${this._zeitQuery()}` : `liste?filter=${this._filter.verlauf}&seite=${this._filter.seite}${this._filter.verlauf === 'bewertet' ? (this._filter.urteil ? '&art=' + this._filter.urteil : '') + (this._filter.sort ? '&sort=' + this._filter.sort : '') : ''}${this._verlaufFilter()}${this._zeitQuery()}`) + ew + (mo ? '' : z ? (z.echo ? '&echo=' + encodeURIComponent(z.echo) : '') : ef)); if (this._liste && typeof this._liste.seite === 'number') this._filter.seite = this._liste.seite; }
+      // the table on the quality page for a time range or a version comes on its own; without one it is in the data
+      if (this._daten.wort && this._reiter === 'qualitaet') this._tbDaten = this._zeitQuery() ? await this._api('GET', 'tabelle?' + ew.slice(1) + this._zeitQuery()) : null;
       this._fehler = null;
     } catch (e) { this._fehler = this._fehlerText(e); }
     this._kopfZeichnen();
@@ -1361,7 +1367,7 @@ ${ki ? `<div class="ki">${pruefen && a.vorschlag ? `<div class="ki-zeile"><ha-ic
 ${a.gehoert != null ? `<div class="ki-zeile ki-ohr"><ha-icon icon="mdi:ear-hearing"></ha-icon><span>${a.gehoert ? esc(this.t('pr_gehoert', { t: a.gehoert })) : esc(this.t('pr_nichts_gehoert'))}</span></div>` : ''}
 ${sc != null ? `<div class="e-mess"><div class="e-spur ${cu != null && sc >= cu ? 'drueber' : ''}"><i style="--w:${Math.min(100, sc * 100).toFixed(1)}%"></i>${cu != null ? `<b style="left:${(cu * 100).toFixed(1)}%"></b>` : ''}</div><span class="klein">${esc(this.t('pr_wert', { w: this._zahl(sc) }))}${cu != null ? ' · ' + esc(this.t('pr_schwelle', { w: this._zahl(cu) })) : ''}</span></div>` : ''}</div>`
     : a.notiz ? `<div class="klein">${esc(a.notiz)}</div>` : ''}
-${zweifel ? `<div class="e-zweifel"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${esc(this.t(a.urteil === 'wort' ? 'v_zweifel_wort' : 'v_zweifel_nicht', { w: this._zahl(sc) }))}</div>` : ''}${marken ? `<div class="gehoert">${marken}</div>` : ''}
+${this._auchZeile(a)}${zweifel ? `<div class="e-zweifel"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${esc(this.t(a.urteil === 'wort' ? 'v_zweifel_wort' : 'v_zweifel_nicht', { w: this._zahl(sc) }))}</div>` : ''}${marken ? `<div class="gehoert">${marken}</div>` : ''}
 ${!pruefen && (a.person || a.quelle === 'hochgeladen' || a.quelle === 'browser') ? `<div class="vorschlag">${[a.person ? esc(a.person) : '', a.quelle === 'hochgeladen' ? esc(this.t('pr_hochgeladen')) : a.quelle === 'browser' ? esc(this.t('pr_aufgenommen')) : ''].filter(Boolean).join(' · ')}</div>` : ''}
 <div class="knoepfe">
 <div class="entscheid"><button class="k gut ${k('wort')} ${empf === 'wort' ? 'empfohlen' : ''}" data-urteil="wort" data-id="${esc(a.id)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(pruefen ? this.t('pr_gesagt', { w: wort }) : this.t('pr_wort_k'))}</span> <kbd>1</kbd></button>
@@ -1761,7 +1767,7 @@ ${this._andere().length && !a.zu_wort && !a.von_wort ? `<button class="k leise" 
     const vorher = antwort && antwort.vorher && antwort.vorher[id];
     if (vorher) {
       // remember what it was, so the answer can be taken back (toast, Backspace, Ctrl+Z); the last 20
-      const schritt = { wort: this._wortId, id, vorher, pruefen: this._reiter === 'pruefen' };
+      const schritt = { wort: this._wortId, id, staende: { [id]: vorher }, pruefen: this._reiter === 'pruefen' };
       this._zurueck = this._zurueck.filter((x) => !(x.wort === schritt.wort && x.id === id)).concat(schritt).slice(-20);
       this._meldung(this.t('zr_markiert', { u: this.t('u_' + urteil) }), { text: this.t('pr_rueckgaengig'), action: () => this._urteilZurueck(schritt) }, 5000);
     }
@@ -1789,7 +1795,7 @@ ${this._andere().length && !a.zu_wort && !a.von_wort ? `<button class="k leise" 
     if (!schritt || !this._zurueck.includes(schritt) || this._zurueckLaeuft) return;
     this._zurueckLaeuft = true;
     try {
-      const r = await this._api('POST', 'urteil', { wort: schritt.wort, zurueck: { [schritt.id]: schritt.vorher } });
+      const r = await this._api('POST', 'urteil', { wort: schritt.wort, zurueck: schritt.staende });
       this._zurueck = this._zurueck.filter((x) => x !== schritt);
       if (!r || !r.geaendert) { this._meldung(this.t('zr_weg')); return; }
       if (schritt.pruefen && this._prGemacht && this._prGemacht[schritt.wort]) this._prGemacht[schritt.wort] -= 1;
@@ -1981,9 +1987,72 @@ ${sicher ? '' : `<div class="hinweis">${esc(this.t('au_kein_mikro'))}</div>`}
   }
 
   // ---------- Verlauf ----------
+  // time range and version as the server takes them: day chips are whole days of this browser's clock
+  _zeitQuery() {
+    const f = this._filter, tag = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d.toISOString(); };
+    const iso = (x) => { const d = x ? new Date(x) : null; return d && !isNaN(d) ? d.toISOString() : ''; };
+    let ab = '', bis = '', lauf = '';
+    if (f.zeit === 'heute') ab = tag(0);
+    else if (f.zeit === 'gestern') { ab = tag(1); bis = tag(0); }
+    else if (f.zeit === '3') ab = tag(2);
+    else if (f.zeit === '7') ab = tag(6);
+    else if (f.zeit === 'lauf') lauf = '1';
+    else if (f.zeit === 'frei') { ab = iso(f.zvon); bis = iso(f.zbis); }
+    return (ab ? '&ab=' + encodeURIComponent(ab) : '') + (bis ? '&bis_zeit=' + encodeURIComponent(bis) : '') + (lauf ? '&lauf=1' : '') + (/^\d+$/.test(String(f.version)) ? '&version=' + f.version : '');
+  }
+
+  // the same as an object, for the bulk answer
+  _zeitWerte() { return Object.fromEntries(new URLSearchParams(this._zeitQuery())); }
+
+  // chips for the time range (and a free range from - to) and for the version that was on the devices
+  _zeitZeile(versionen) {
+    const f = this._filter, w = this._daten.wort || {};
+    const chip = (attr, wert, an, text) => `<button class="chip ${an ? 'an' : ''}" ${attr}="${esc(wert)}">${esc(text)}</button>`;
+    const zeiten = ['', 'heute', 'gestern', '3', '7'].concat(w.letzter_lauf || f.zeit === 'lauf' ? ['lauf'] : [], ['frei']);
+    const frei = f.zeit === 'frei' ? `<div class="zeile v-entscheid v-frei"><label class="klein">${esc(this.t('zt_von'))} <input type="datetime-local" data-zfeld="zvon" value="${esc(f.zvon)}"></label><label class="klein">${esc(this.t('zt_bis'))} <input type="datetime-local" data-zfeld="zbis" value="${esc(f.zbis)}"></label></div>` : '';
+    const vs = versionen.length > 1 || f.version ? `<div class="zeile v-entscheid v-arten">${chip('data-zversion', '', !f.version, this.t('zt_alle_versionen'))}${versionen.map(([nr, n]) => chip('data-zversion', nr, String(f.version) === String(nr), 'v' + num(nr) + (n == null ? '' : ' (' + num(n) + ')'))).join('')}</div>` : '';
+    return `<div class="zeile v-entscheid v-arten">${zeiten.map((k) => chip('data-zzeit', k, f.zeit === k, this.t('zt_' + (k || 'alle')))).join('')}</div>${frei}${vs}`;
+  }
+
+  // versions for the chips: newest first, at most eight (and the chosen one)
+  _versionChips(zahlen) {
+    const f = this._filter, w = this._daten.wort || {};
+    let nrn = zahlen ? Object.keys(zahlen).map(Number) : [...new Set((w.einspielungen || []).map((e) => num(e.nr)))];
+    nrn = nrn.sort((a, b) => b - a).slice(0, 8);
+    if (f.version && !nrn.includes(Number(f.version))) nrn.push(Number(f.version));
+    return nrn.map((nr) => [nr, zahlen ? (zahlen[nr] || 0) : null]);
+  }
+
+  // bulk answer for the chosen time range: preview with the count first, one undo takes it all back
+  async _zeitraumUrteil(urteil) {
+    const f = this._filter, wort = this._wortId;
+    const basis = { wort, filter: 'alle', echo: f.echo, typ: f.typ, person: f.person, urteil, ...this._zeitWerte() };
+    try {
+      const v = await this._api('POST', 'aktion', { aktion: 'zeitraum_vorschau', ...basis });
+      if (!v.n) { this._meldung(this.t(v.bleiben ? 'zt_nichts_bleiben' : 'zt_nichts', { b: v.bleiben })); return; }
+      if (!confirm(this.t('zt_frage', { n: v.n, u: this.t('u_' + urteil) }) + (v.bleiben ? '\n\n' + this.t('zt_frage_bleiben', { b: v.bleiben }) : ''))) return;
+      const r = await this._api('POST', 'aktion', { aktion: 'zeitraum_urteil', ...basis });
+      const schritt = { wort, staende: r.vorher || {}, pruefen: false };
+      if (Object.keys(schritt.staende).length) this._zurueck = this._zurueck.concat(schritt).slice(-20);
+      this._meldung(this.t('zt_fertig', { n: r.n, u: this.t('u_' + urteil) }), { text: this.t('pr_rueckgaengig'), action: () => this._urteilZurueck(schritt) }, 10000);
+      await this._laden();
+    } catch (e) { this._meldung(this.t('ging_nicht', { f: this._fehlerText(e) })); }
+  }
+
   _verlaufFilter() {
     const f = this._filter;
     return (f.typ ? '&typ=' + encodeURIComponent(f.typ) : '') + (f.person ? '&person=' + encodeURIComponent(f.person) : '') + (f.nichts ? '&nichts=1' : '');
+  }
+
+  // what other devices kept in the same seconds: tap to listen, and a hint when the answers of one moment differ
+  _auchZeile(a) {
+    const auch = Array.isArray(a.auch) ? a.auch : [];
+    if (!auch.length) return '';
+    const ikon = { wort: 'mdi:check', kein_wort: 'mdi:close', verworfen: 'mdi:delete-outline' };
+    const chips = auch.map((b) => `<button class="chip e-auch-c u-${esc(ikon[b.urteil] ? b.urteil : 'offen')}" data-auch="${esc(b.id)}" title="${esc(this.t('mo_anhoeren'))}"><ha-icon icon="mdi:play" style="--mdc-icon-size:14px"></ha-icon>${esc(b.echo || '?')}${typeof b.score === 'number' ? ' ' + this._zahl(b.score) : ''}${ikon[b.urteil] ? `<ha-icon icon="${ikon[b.urteil]}" style="--mdc-icon-size:14px"></ha-icon>` : ''}</button>`).join('');
+    const klar = ['wort', 'kein_wort'], anders = klar.includes(a.urteil) ? auch.filter((b) => klar.includes(b.urteil) && b.urteil !== a.urteil) : [];
+    const zeigen = this._filter.moment && this._reiter === 'verlauf' ? '' : `<button class="chip" data-moment="${esc(a.id)}">${esc(this.t('mo_zeigen'))}</button>`;
+    return `<div class="e-auch"><span class="klein"><ha-icon icon="mdi:access-point" style="--mdc-icon-size:16px"></ha-icon>${esc(this.t('mo_auch'))}</span>${chips}${anders.length ? '' : zeigen}</div>${anders.length ? `<div class="e-zweifel e-anders"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(this.t(anders.length === 1 ? 'mo_anders_1' : 'mo_anders', { n: anders.length, u: this.t('u_' + anders[0].urteil) }))}</span>${zeigen}</div>` : ''}`;
   }
 
   // device, kind, person and "nothing clear heard": one category at a time; counts come with the list
@@ -2006,12 +2075,15 @@ ${sicher ? '' : `<div class="hinweis">${esc(this.t('au_kein_mikro'))}</div>`}
   _verlauf() {
     const l = this._liste || { eintraege: [], gesamt: 0, seiten: 1 };
     const filter = ['bewertet', 'auto', 'hochgeladen', 'test', 'alle'];
-    const z = this._filter.zelle;
-    return `<div class="zeile" style="margin-bottom:10px">${z ? `<button class="chip an" data-a="zelle_weg"><ha-icon icon="mdi:table" style="--mdc-icon-size:16px"></ha-icon>${esc(this.t('tb_zeile_' + z.zeile))} · ${this._zahl(z.von)}–${this._zahl(Math.min(1, z.bis))}${z.echo ? ' · ' + esc(z.echo) : ''} ✕</button>` : filter.map((k) => `<button class="chip ${this._filter.verlauf === k ? 'an' : ''}" data-verlauf="${k}">${esc(this.t('v_' + k))}</button>`).join('')}<span class="klein">${esc(this.t('v_anzahl', { n: l.gesamt }))}</span>
+    const z = this._filter.zelle, mo = this._filter.moment, f = this._filter;
+    const zeitAn = !!(this._zeitQuery().replace(/&version=\d+/, ''));
+    const sammel = !z && !mo && zeitAn ? `<div class="zeile v-entscheid v-sammel"><span class="klein">${esc(this.t('zt_sammel'))}</span><button class="k v-weg" data-a="zeitraum_urteil" data-u="kein_wort"><ha-icon icon="mdi:close"></ha-icon>${esc(this.t('zt_nicht'))}</button><button class="k v-weg" data-a="zeitraum_urteil" data-u="verworfen"><ha-icon icon="mdi:delete-outline"></ha-icon>${esc(this.t('zt_unbrauchbar'))}</button></div>` : '';
+    return `<div class="zeile" style="margin-bottom:10px">${mo ? `<button class="chip an" data-a="moment_weg"><ha-icon icon="mdi:access-point" style="--mdc-icon-size:16px"></ha-icon>${esc(this.t('mo_chip'))} ✕</button>` : z ? `${this._vonQualitaet ? `<button class="k v-weg" data-a="zu_qualitaet"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(this.t('tb_zurueck'))}</button>` : ''}<button class="chip an" data-a="zelle_weg"><ha-icon icon="mdi:table" style="--mdc-icon-size:16px"></ha-icon>${esc(this.t('tb_zeile_' + z.zeile))} · ${this._zahl(z.von)}–${this._zahl(Math.min(1, z.bis))}${z.echo ? ' · ' + esc(z.echo) : ''} ✕</button>` : filter.map((k) => `<button class="chip ${this._filter.verlauf === k ? 'an' : ''}" data-verlauf="${k}">${esc(this.t('v_' + k))}</button>`).join('')}<span class="klein">${esc(this.t('v_anzahl', { n: l.gesamt }))}</span>
 <label class="pr-auto klein v-auto"><input type="checkbox" id="autoplay" ${this._autoplay ? 'checked' : ''}><span class="pr-auto-s"></span>${esc(this.t('pr_autoplay'))}</label></div>
-${z ? '' : this._artZeile(l)}
+${z || mo ? '' : this._artZeile(l)}
+${mo ? `<div class="klein" style="margin-bottom:10px">${esc(this.t('mo_hilfe'))}</div>` : z ? '' : this._zeitZeile(this._versionChips(l.versionen || {})) + sammel}
 ${l.gesamt ? `<div class="klein pr-tasten">${this._andere().length ? this.t('pr_tasten') : this.t('pr_tasten').replace(/ · <b>3<\/b>[^·]*/, '')}</div>` : ''}
-${!z && this._filter.verlauf === 'bewertet' ? this._entscheidZeile(l) : `<div class="klein" style="margin-bottom:10px">${esc(this.t('v_hilfe'))}</div>`}
+${mo ? '' : !z && this._filter.verlauf === 'bewertet' ? this._entscheidZeile(l) : `<div class="klein" style="margin-bottom:10px">${esc(this.t('v_hilfe'))}</div>`}
 ${l.gesamt ? `<div class="liste">${l.eintraege.map((a, i) => this._eintrag(a, i, false)).join('')}</div>` : `<ha-card><div class="leer">${esc(this.t('v_leer'))}</div></ha-card>`}
 ${l.seiten > 1 ? `<div class="zeile" style="justify-content:center;margin-top:12px"><button class="k" data-seite="-1" ${l.seite ? '' : 'disabled'}>${esc(this.t('zurueck'))}</button><span class="klein">${esc(this.t('seite', { a: l.seite + 1, b: l.seiten }))}</span><button class="k" data-seite="1" ${l.seite + 1 < l.seiten ? '' : 'disabled'}>${esc(this.t('weiter'))}</button></div>` : ''}`;
   }
@@ -2360,10 +2432,10 @@ ${l.hinweis || extra.length ? `<div class="klein">${esc([l.hinweis, ...extra].fi
 
   // ---------- Qualität ----------
   _tabelle() {
-    const w = this._daten.wort, tb = (w.statistik || {}).tabelle;
-    if (!tb) return '';
+    const w = this._daten.wort, tb = (this._zeitQuery() && this._tbDaten) || (w.statistik || {}).tabelle;
+    if (!tb || !tb.zeilen || !Array.isArray(tb.grenzen)) return '';
     const echo = this._tbEcho && tb.zeilen[this._tbEcho] ? this._tbEcho : '';
-    const z = tb.zeilen[echo], g = tb.grenzen, n = g.length - 1;
+    const z = tb.zeilen[echo] || {}, g = tb.grenzen, n = g.length - 1;
     const summe = Object.values(z).reduce((a, r) => a + r.reduce((x, y) => x + y, 0), 0);
     const schwellen = Object.values(w.schwellen || {}).filter((x) => typeof x === 'number'), sw = schwellen.length ? schwellen[0] : null;
     const kopf = Array.from({ length: n }, (_, i) => `<th class="tb-k ${sw != null && sw >= g[i] && sw < g[i + 1] ? 'tb-sw' : ''}">${i === 0 ? '&lt;' + this._zahl(g[1]) : i === n - 1 ? '≥' + this._zahl(g[i]) : this._zahl(g[i])}</th>`).join('');
@@ -2374,13 +2446,15 @@ ${l.hinweis || extra.length ? `<div class="klein">${esc([l.hinweis, ...extra].fi
         if (!anz) return '<td class="tb-z leer"></td>';
         const anteil = anz / ges, auff = auffaellig(zeile, i);
         const farbe = auff ? 'var(--warning-color,#ff9800)' : zeile === 'kein_wort' ? 'var(--error-color,#f44336)' : zeile === 'offen' ? 'var(--secondary-text-color)' : 'var(--success-color,#4caf50)';
-        return `<td class="tb-z ${auff ? 'auff' : ''}" style="--tf:${farbe};--ta:${Math.round(12 + 70 * anteil)}%" data-zelle="${zeile}|${num(g[i])}|${num(g[i + 1])}" title="${esc(this.t('tb_titel_zelle', { n: anz }))}">${esc(anz)}</td>`;
+        const zid = `${zeile}|${num(g[i])}|${num(g[i + 1])}`;
+        return `<td class="tb-z ${auff ? 'auff' : ''} ${this._tbHer === zid + '|' + echo ? 'her' : ''}" style="--tf:${farbe};--ta:${Math.round(12 + 70 * anteil)}%" data-zelle="${zid}" title="${esc(this.t('tb_titel_zelle', { n: anz }))}">${esc(anz)}</td>`;
       }).join('');
       return `<tr><th class="tb-r">${esc(this.t('tb_zeile_' + zeile))}<span class="klein"> · ${esc(ges)}</span></th>${zellen}</tr>`;
     }).join('');
     const echos = Object.keys(tb.zeilen).filter((k) => k);
     const auffAnz = ['wort', 'kein_wort'].reduce((a, zeile) => a + (z[zeile] || []).reduce((x, anz, i) => x + (auffaellig(zeile, i) ? anz : 0), 0), 0);
     return this._klapp('k_tabelle', 'mdi:table-eye', this.t('tb_titel'), summe ? (auffAnz ? this.t('tb_auff', { n: auffAnz }) : this.t('tb_keine_auff')) : this.t('tb_leer'), `<div class="zeile weit">${echos.length > 1 ? `<div class="zeile"><button class="chip ${!echo ? 'an' : ''}" data-tbecho="">${esc(this.t('pr_alle'))}</button>${echos.map((e) => `<button class="chip ${echo === e ? 'an' : ''}" data-tbecho="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : ''}</div>
+${this._zeitZeile(this._versionChips(null))}
 <p class="klein" style="line-height:1.5">${esc(this.t('tb_hilfe'))}</p>
 ${summe ? `<div class="tb-rahmen"><table class="tb"><tr><th class="tb-r klein">${esc(this.t('tb_ecke'))}</th>${kopf}</tr>${reihen}</table></div>
 <div class="zeile klein" style="margin-top:8px;gap:14px">${auffAnz ? `<span><span class="tb-muster auff"></span>${esc(this.t('tb_auff', { n: auffAnz }))}</span>` : `<span class="gruen">${esc(this.t('tb_keine_auff'))}</span>`}${sw != null ? `<span><span class="tb-muster sw"></span>${esc(this.t('tb_schwelle', { w: this._zahl(sw) }))}</span>` : ''}</div>` : `<div class="klein">${esc(this.t('tb_leer'))}</div>`}`);
@@ -3224,7 +3298,7 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
 
   // ---------- Ereignisse ----------
   async _klick(e) {
-    const t = e.target.closest('[data-reiter],[data-a],[data-spielen],[data-urteil],[data-echo],[data-verlauf],[data-seite],[data-recmodus],[data-takespielen],[data-takeweg],[data-farbe],[data-zelle],[data-tbecho],[data-schnitt],[data-sa],[data-logfilter],[data-umzug],[data-ziel],[data-zurueck],[data-vgl],[data-raum],[data-vurteil],[data-vsort],[data-vtyp],[data-vperson],[data-vnichts]');
+    const t = e.target.closest('[data-zzeit],[data-zversion],[data-auch],[data-moment],[data-reiter],[data-a],[data-spielen],[data-urteil],[data-echo],[data-verlauf],[data-seite],[data-recmodus],[data-takespielen],[data-takeweg],[data-farbe],[data-zelle],[data-tbecho],[data-schnitt],[data-sa],[data-logfilter],[data-umzug],[data-ziel],[data-zurueck],[data-vgl],[data-raum],[data-vurteil],[data-vsort],[data-vtyp],[data-vperson],[data-vnichts]');
     if (!t) return;
     if (t.dataset.raum) { this._raumAktion(t.dataset.raum, t.dataset.knoten); return; }
     if (t.dataset.reiter) { if (t.dataset.reiter === 'neu') this._entwurf = null; this._gehe(t.dataset.reiter, t.dataset.wort); return; }
@@ -3237,7 +3311,11 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
     if (t.dataset.ziel && t.dataset.id) { this._umziehen(t.dataset.id, t.dataset.ziel); return; }
     if (t.dataset.sa) { this._schnittAktion(t.dataset.sa); return; }
     if (t.dataset.echo !== undefined) { this._filter.echo = t.dataset.echo; this._filter.seite = 0; this._aktiv = 0; this._laden(); return; }
-    if (t.dataset.zelle) { const [zeile, von, bis] = t.dataset.zelle.split('|'); this._filter.zelle = { zeile, von: Number(von), bis: Number(bis), echo: this._tbEcho || '' }; this._filter.seite = 0; this._gehe('verlauf', this._wortId); return; }
+    if (t.dataset.zelle) { const [zeile, von, bis] = t.dataset.zelle.split('|'); this._filter.zelle = { zeile, von: Number(von), bis: Number(bis), echo: this._tbEcho || '' }; this._filter.moment = null; this._filter.seite = 0; this._tbHer = t.dataset.zelle + '|' + (this._tbEcho || ''); this._vonQualitaet = { wort: this._wortId, stellen: this._scrollPositionen() }; this._gehe('verlauf', this._wortId); return; }
+    if (t.dataset.zzeit !== undefined) { this._filter.zeit = t.dataset.zzeit; this._filter.seite = 0; this._aktiv = 0; this._laden(); return; }
+    if (t.dataset.zversion !== undefined) { this._filter.version = t.dataset.zversion; this._filter.seite = 0; this._aktiv = 0; this._laden(); return; }
+    if (t.dataset.auch) { this._spielen(t.dataset.auch); return; }
+    if (t.dataset.moment) { this._filter.moment = { id: t.dataset.moment }; this._filter.zelle = null; this._filter.seite = 0; this._aktiv = 0; if (this._reiter === 'verlauf') this._laden(); else this._gehe('verlauf', this._wortId); return; }
     if (t.dataset.logfilter) { this._logFilter = t.dataset.logfilter; this._zeichnen(); return; }
     if (t.dataset.tbecho !== undefined) { this._tbEcho = t.dataset.tbecho; this._zeichnen(); return; }
     if (t.dataset.vurteil !== undefined) { this._filter.urteil = t.dataset.vurteil; this._filter.seite = 0; this._aktiv = 0; this._laden(); return; }
@@ -3256,6 +3334,14 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
       if (a === 'neu') this._laden();
       else if (a === 'datei') this.shadowRoot.getElementById('datei').click();
       else if (a === 'zelle_weg') { this._filter.zelle = null; this._filter.seite = 0; this._laden(); }
+      else if (a === 'moment_weg') { this._filter.moment = null; this._filter.seite = 0; this._laden(); }
+      else if (a === 'zeitraum_urteil') this._zeitraumUrteil(t.dataset.u === 'verworfen' ? 'verworfen' : 'kein_wort');
+      else if (a === 'zu_qualitaet') { const her = this._vonQualitaet; this._filter.zelle = null; this._filter.seite = 0; this._vonQualitaet = null; this._gehe('qualitaet', this._wortId);
+        // back where the table was: same scroll position, the cell you came from is outlined
+        const setzen = (n) => { const zelle = this.shadowRoot.querySelector('.tb-z.her'); if (!zelle) { if (n < 50) setTimeout(() => setzen(n + 1), 100); return; }
+          ((her && her.stellen) || []).forEach(([el, y]) => { el.scrollTop = y; });
+          const r = zelle.getBoundingClientRect(); if (r.top < 60 || r.bottom > window.innerHeight - 20) zelle.scrollIntoView({ block: 'center' }); };
+        setzen(0); }
       else if (a === 'reparaturen') { history.pushState(null, '', '/config/repairs'); window.dispatchEvent(new CustomEvent('location-changed')); }
       else if (a === 'holen') { t.disabled = true; await this._api('POST', 'aktion', { aktion: 'jetzt_holen' }); this._laden(); }
       else if (a === 'trainieren') { await this._api('POST', 'aktion', { aktion: 'training_starten', wort: this._wortId }); this._laden(); }
@@ -3375,6 +3461,7 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
 
   async _aenderung(e) {
     const t = e.target;
+    if (t.dataset && t.dataset.zfeld) { const k = t.dataset.zfeld === 'zbis' ? 'zbis' : 'zvon'; this._filter[k] = String(t.value || '').slice(0, 16); this._filter.seite = 0; this._laden(); return; }
     if (t.id === 'datei') { this._hochladen([...t.files]); t.value = ''; return; }
     if (t.id === 'autoplay') { this._autoplay = t.checked; this._merk('autoplay', t.checked ? '1' : '0'); return; }
     if (t.id === 'recnotiz') { this._rec.notiz = t.value; return; }
