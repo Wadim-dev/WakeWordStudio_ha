@@ -231,6 +231,8 @@ Each device in the list has its own switches for *Keep wake clips* and the setup
 
 The word is found by the device and slot (or the model name). The same audio is stored only once, even if the device is asked for its clips later.
 
+**Home Assistant Voice PE (community project):** the stock firmware keeps no wake clips, but [wakeword-studio-pe-trainer](https://github.com/hrabbach/wakeword-studio-pe-trainer) by hrabbach collects from it through this receiver. It is a proxy in front of Home Assistant's *Voice Support* app (Labs → *Next-generation voice*, Home Assistant 2026.12 or newer) that passes everything through and sends each checked wake, accepted or rejected, to the studio. Things to know: it is not part of the studio and builds on a preview that may change; score and threshold are not passed along, so these recordings are missing from the confidence table and the automatic threshold; and for a custom word the app cannot check, every wake passes while the device listens with a lowered threshold, so expect more false wakes while it runs.
+
 ---
 
 ## Configuration
