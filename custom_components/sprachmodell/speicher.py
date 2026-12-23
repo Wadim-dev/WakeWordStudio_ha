@@ -43,6 +43,10 @@ TEST_NEU_AB = "2026-11-17T00:00:00+00:00"
 VERPASST_S = 20
 
 
+# the home of this studio, as a filter and in the counts per home (a satellite studio's home has a name)
+HIER = "_hier"
+
+
 def jetzt() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -83,9 +87,11 @@ class _Momente:
         """Recordings of OTHER devices in the same moment, loudest (highest score) first."""
         if not a or a.get("quelle") != "echo" or (t := _zeit(a.get("zeit"))) <= 0:
             return []
-        selbst = a.get("knoten") or a.get("echo")
+        selbst, heim = a.get("knoten") or a.get("echo"), a.get("heim")
         von, bis = bisect_left(self._zeiten, t - MOMENT_S), bisect_right(self._zeiten, t + MOMENT_S)
-        andere = [b for b in self._aufnahmen[von:bis] if b is not a and (b.get("knoten") or b.get("echo")) != selbst]
+        # only devices of the same home can have heard the same moment
+        andere = [b for b in self._aufnahmen[von:bis]
+                  if b is not a and (b.get("knoten") or b.get("echo")) != selbst and b.get("heim") == heim]
         return sorted(andere, key=lambda b: -(b["score"] if isinstance(b.get("score"), int | float) else -1.0))
 
     def kurz(self, a: dict[str, Any]) -> list[dict[str, Any]]:
@@ -292,6 +298,9 @@ class Speicher:
                 "notiz": meta.get("notiz"),
                 "ton": hashlib.sha1(wav).hexdigest()[:16],
             }
+            if meta.get("heim"):
+                eintrag["heim"] = meta["heim"]  # sent on by a linked studio in another home
+                eintrag["version"] = meta.get("version")  # the version of this studio its device had
             self.daten["aufnahmen"][aid] = eintrag
             return eintrag
 
@@ -626,18 +635,20 @@ class Speicher:
         ]
 
     def nichts_sammeln(self, filter_: str, echo: str | None = None, typ: str | None = None,
-                       person: str | None = None) -> list[str]:
+                       person: str | None = None, heim: str | None = None) -> list[str]:
         """Exactly the recordings the one-tap 'unusable' counts in the list with the same filters."""
-        treffer = self.liste(filter_, echo, None, 0, je_seite=1_000_000, typ=typ, person=person)["eintraege"]
+        treffer = self.liste(filter_, echo, None, 0, je_seite=1_000_000, typ=typ, person=person,
+                             heim=heim)["eintraege"]
         return [a["id"] for a in treffer if _nichts_sammeln(a)]
 
     def liste(self, filter_: str, echo: str | None, art: str | None,
               seite: int, je_seite: int = 60, zelle: tuple[str, float, float] | None = None,
               sortierung: str | None = None, typ: str | None = None, person: str | None = None,
               nichts: bool = False, zeit: tuple[float | None, float | None] | None = None,
-              version: int | None = None, moment: str | None = None) -> dict[str, Any]:
+              version: int | None = None, moment: str | None = None, heim: str | None = None) -> dict[str, Any]:
         """zeit: (from, to) as timestamps, either may be None. version: only recordings made while that version
-        was on the devices. moment: only this recording and what other devices kept within the same seconds."""
+        was on the devices. moment: only this recording and what other devices kept within the same seconds.
+        heim: only recordings of one home (HIER = this one, else the name of a satellite studio's home)."""
         alle = list(self.daten["aufnahmen"].values())
         momente = _Momente(alle)
         if moment:
@@ -650,7 +661,7 @@ class Speicher:
         log = self.einspielungen()
         nr_von: dict[str, int | None] = {}
         if log:
-            nr_von = {a["id"]: self.version_zur_zeit(a.get("zeit"), log) for a in alle if a.get("quelle") == "echo"}
+            nr_von = {a["id"]: self._version_von(a, log) for a in alle if a.get("quelle") == "echo"}
         if zelle:  # one cell of the table on the quality page: row and score range
             zeile, von, bis = zelle
             alle = [a for a in alle if _zeile(a) == zeile and isinstance(a.get("score"), int | float)
@@ -672,13 +683,17 @@ class Speicher:
                     and (ohne == "typ" or not typ or _typ(a) == typ)
                     and (ohne == "person" or not person or a.get("person") == person)
                     and (ohne == "nichts" or not nichts or _nichts_gehoert(a))
-                    and (ohne == "version" or version is None or nr_von.get(a["id"]) == version))
+                    and (ohne == "version" or version is None or nr_von.get(a["id"]) == version)
+                    and (ohne == "heim" or not heim or (a.get("heim") or HIER) == heim))
 
         versionen: dict[int, int] = {}
         echos: dict[str, int] = {}
         arten: dict[str, int] = {}
         personen: dict[str, int] = {}
+        heime: dict[str, int] = {}
         for a in alle:
+            if passt(a, "heim"):
+                heime[a.get("heim") or HIER] = heime.get(a.get("heim") or HIER, 0) + 1
             if a.get("echo") and passt(a, "echo"):
                 echos[a["echo"]] = echos.get(a["echo"], 0) + 1
             if passt(a, "typ"):
@@ -711,6 +726,8 @@ class Speicher:
             "echos": echos,
             "arten": arten,
             "personen": personen,
+            # homes the recordings come from: only when a satellite studio sends any (else no chips at all)
+            "heime": heime if set(heime) - {HIER} else {},
             "nichts": nichts_n,
             "nichts_offen": nichts_offen,
             "versionen": {str(nr): n for nr, n in sorted(versionen.items())},
@@ -760,7 +777,7 @@ class Speicher:
             if zeit and ((zeit[0] is not None and _zeit(a.get("zeit")) < zeit[0])
                          or (zeit[1] is not None and _zeit(a.get("zeit")) >= zeit[1])):
                 continue
-            if version is not None and self.version_zur_zeit(a.get("zeit"), log) != version:
+            if version is not None and self._version_von(a, log) != version:
                 continue
             spalte = next((i for i in range(len(TABELLE_GRENZEN) - 1) if score < TABELLE_GRENZEN[i + 1]), None)
             if spalte is None:
@@ -789,7 +806,8 @@ class Speicher:
         seit = self.aktiv_seit()
         mit_wert = [
             a for a in echo_bew
-            if isinstance(a.get("score"), int | float) and (seit is None or _zeit(a.get("zeit")) >= _zeit(seit))
+            # the threshold is set on the devices here: another home (its rooms, maybe an older version) has no say
+            if not a.get("heim") and isinstance(a.get("score"), int | float) and (seit is None or _zeit(a.get("zeit")) >= _zeit(seit))
         ]
         schwellen = []
         for c100 in range(70, 100):
@@ -808,6 +826,16 @@ class Speicher:
             "kein_wort": [round(a["score"], 3) for a in mit_wert if a["urteil"] == KEIN_WORT],
         }
         aeltestes = min((_zeit(a["zeit"]) for a in offen), default=None)
+        # where the recordings come from: this home and every satellite studio that sends here
+        heime: dict[str, dict[str, int]] = {}
+        for a in alle:
+            h = heime.setdefault(a.get("heim") or HIER, {"aufnahmen": 0, "bewertet": 0, "wort": 0, "kein_wort": 0, "offen": 0})
+            h["aufnahmen"] += 1
+            if a.get("urteil") in (WORT, KEIN_WORT):
+                h["bewertet"] += 1
+                h[a["urteil"]] += 1
+            elif not a.get("urteil") and a["quelle"] == "echo":
+                h["offen"] += 1
         je_echo: dict[str, int] = {}
         for a in offen:
             je_echo[a.get("echo") or "?"] = je_echo.get(a.get("echo") or "?", 0) + 1
@@ -823,6 +851,7 @@ class Speicher:
             "test_wort": sum(1 for a in bewertet if a.get("test") and a["urteil"] == WORT),
             "auto": sum(1 for a in bewertet if a.get("auto")),
             "personen": personen,
+            "heime": heime if set(heime) - {HIER} else {},
             "alltag": {
                 "aufgewacht": len(aufgewacht),
                 "richtig": richtig,
@@ -914,6 +943,14 @@ class Speicher:
             if log and log[-1]["nr"] == self.daten.get("aktiv"):
                 log[-1]["zeit"] = jetzt()
                 self.daten["einspielungen"] = log
+
+    def _version_von(self, a: dict[str, Any], log: list[dict[str, Any]]) -> int | None:
+        """The version that heard this recording. A satellite studio gets a version later than the devices here, so
+        it says itself which one it had."""
+        if a.get("heim"):
+            nr = a.get("version")
+            return nr if isinstance(nr, int) else None
+        return self.version_zur_zeit(a.get("zeit"), log)
 
     def version_zur_zeit(self, zeit: str | None, log: list[dict[str, Any]] | None = None) -> int | None:
         """The version that was on the devices when a recording was made."""

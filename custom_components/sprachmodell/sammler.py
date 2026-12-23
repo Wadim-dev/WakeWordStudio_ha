@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import json
 import logging
 from typing import Any
 
@@ -19,7 +21,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, floor_registry as fr
+from homeassistant.util import slugify
 
+from .const import KEIN_WORT, WORT
 from .speicher import sichere_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -263,30 +267,64 @@ class Sammler:
         cid = str(meta.get("name") or "")
         if not knoten or not cid:
             raise ValueError("meta_unvollstaendig")
+        # sent on by a linked studio in another home: its devices are not devices here. They get their own node
+        # name ("<home>_<device>", never the same as a device here) and are shown as "<home> · <device>"
+        heim = _heim(meta.get("home"))
+        if heim:
+            name = str(meta.get("device_name") or knoten.replace("_", " ").title())[:80]
+            knoten = sichere_id(f"heim_{heim}_{knoten}").lower()[:120]
         if len(wav) < 1000 or wav[:4] != b"RIFF":
             raise ValueError("wav_format")
         aid = sichere_id(f"{knoten}-{cid}")
+        if heim:
+            # home, device and clip name together can be longer than an id may be: a cut id could be the same for
+            # two recordings, and the second one would be taken for a duplicate
+            aid = f"heim-{hashlib.sha1(json.dumps([heim, str(meta['device']), cid]).encode()).hexdigest()[:24]}"
         async with self._sperre:
             if self._bekannt(aid):
                 return "doppelt"
             platz = str(meta.get("slot") or "1")
-            wort = self.z.wort_fuer(knoten, platz, meta.get("model"))
+            if heim:
+                wort = self.z.wort_nach_namen(meta.get("model"), meta.get("word"))
+            else:
+                wort = self.z.wort_fuer(knoten, platz, meta.get("model"))
             if wort is None:
                 return "kein_wort"
             if wort.speicher.gleicher_ton(wav):
                 return "doppelt"
-            namen = alle_geraete(self.hass)
+            namen = {knoten: f"{str(meta['home']).strip()[:40]} · {name}"} if heim else alle_geraete(self.hass)
             await self.hass.async_add_executor_job(
                 wort.speicher.aufnahme_neu,
                 {
                     "id": aid, "quelle": "echo", "echo": namen.get(knoten, knoten), "knoten": knoten,
                     "art": str(meta.get("kind") or "").replace(" ", ""), "zeit": meta.get("at"),
                     "score": meta.get("score"), "cutoff": meta.get("cutoff"), "slot": platz,
-                    "modell": meta.get("model"),
+                    "modell": meta.get("model"), **(_aus_heim(meta) if heim else {}),
                 },
                 wav,
             )
             wort.speicher.vorschlaege()
             await self.hass.async_add_executor_job(wort.speicher.speichern)
+        if heim:
+            self.z.heim_gesehen(str(meta["home"]).strip()[:40])
         self.z.geaendert()
         return "neu"
+
+
+def _aus_heim(meta: dict[str, Any]) -> dict[str, Any]:
+    """What only a linked studio sends along: its home, the version its device had, and an answer given there."""
+    aus: dict[str, Any] = {"heim": str(meta["home"]).strip()[:40]}
+    if isinstance(meta.get("version"), int) and not isinstance(meta["version"], bool):
+        aus["version"] = meta["version"]
+    if meta.get("answer") in (WORT, KEIN_WORT):
+        aus["urteil"] = meta["answer"]
+        person = meta.get("person")
+        aus["person"] = person.strip()[:40] or None if isinstance(person, str) else None
+    return aus
+
+
+def _heim(wert: Any) -> str:
+    """Home name of a linked studio as part of a node name ('' = sent by a device of this home)."""
+    if not isinstance(wert, str) or not wert.strip():
+        return ""
+    return slugify(wert.strip()[:40]) or "heim"

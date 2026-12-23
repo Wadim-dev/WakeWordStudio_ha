@@ -28,6 +28,12 @@ Devices (header "Authorization: Bearer <trainer key>"), the clip upload format o
                                                  device, kind, at, model, slot, score, cutoff)
     GET  /api/sprachmodell/clips/ping            checks the key
     Devices add /api/clips to the base address: http://<home assistant>/api/wake_word_studio (also /api/sprachmodell).
+    A linked studio in another home sends its devices' clips the same way, with meta "home", "word" and
+    "device_name" added; they are filed under that word as "<home> · <device>".
+
+Linked studio in another home (same header and key):
+    GET  /api/wake_word_studio/api/model?word=&alt=&home=       active version of a word: {nr, sha256, cutoff}
+    GET  /api/wake_word_studio/api/model/file?word=&alt=&home=  its TFLite file
 """
 
 from __future__ import annotations
@@ -47,7 +53,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.http import KEY_AUTHENTICATED, KEY_HASS, HomeAssistantView
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
-from . import zentrale_holen
+from . import pruefung, zentrale_holen
 from .const import (
     DOMAIN,
     KEIN_WORT,
@@ -61,6 +67,7 @@ from .const import (
     VORPRUEFEN_JE_MAL,
     WORT,
 )
+from .partner import datei_sha
 from .speicher import sichere_id
 from .zentrale import Wort, Zentrale, trainer_name
 
@@ -72,6 +79,7 @@ _ANGEMELDET = f"{DOMAIN}_ansichten"
 NUR_ADMIN = {
     "einstellungen", "schluessel_neu", "reihe", "wort_neu", "wort_aendern", "wort_loeschen",
     "einspielen", "auswaehlen", "schwelle", "trainer", "vergleich_starten",
+    "partner", "partner_testen", "partner_jetzt",
 }
 
 
@@ -124,6 +132,15 @@ async def _wav(hass: HomeAssistant, wort: Wort, aid: str) -> web.StreamResponse:
 def _interne_adresse(hass: HomeAssistant) -> str | None:
     try:
         return get_url(hass, prefer_external=False, allow_cloud=False, allow_external=False)
+    except NoURLAvailableError:
+        return None
+
+
+def _externe_adresse(hass: HomeAssistant) -> str | None:
+    """Address of this Home Assistant from outside (Home Assistant Cloud or your own external URL), for a linked
+    studio in another home. None if there is none."""
+    try:
+        return get_url(hass, allow_internal=False, allow_ip=False, prefer_cloud=False)
     except NoURLAvailableError:
         return None
 
@@ -198,6 +215,11 @@ def _zentrale_daten(z: Zentrale, admin: bool) -> dict[str, Any]:
             "schluessel": z.schluessel if admin else None,
             "adresse": _interne_adresse(z.hass),
         },
+        "partner": {
+            **z.partner.zustand(admin),
+            "extern": _externe_adresse(z.hass) if admin else None,
+            "heime": [{"name": k, **v} for k, v in sorted((z.daten.get("heime") or {}).items())],
+        },
     }
 
 
@@ -267,6 +289,7 @@ class ListeAnsicht(HomeAssistantView):
             seite, zelle=zelle, sortierung=q.get("sort") or None,
             typ=q.get("typ") or None, person=q.get("person") or None, nichts=q.get("nichts") == "1",
             zeit=zeit, version=version, moment=sichere_id(q["moment"]) if q.get("moment") else None,
+            heim=_text(q.get("heim"), 40),
         ))
 
 
@@ -518,6 +541,18 @@ class AktionAnsicht(HomeAssistantView):
         if aktion == "einstellungen":
             await z.einstellungen_setzen(daten.get("einstellungen") or {})
             return None
+        if aktion == "partner":
+            await z.partner.setzen(pruefung.partner(daten.get("partner") or {}))
+            if z.partner.aktiv:
+                hass.async_create_task(z.weiterleiten())
+                hass.async_create_task(z.partner_modelle())
+            return None
+        if aktion == "partner_testen":
+            return await z.partner.testen()
+        if aktion == "partner_jetzt":
+            await z.weiterleiten()
+            await z.partner_modelle()
+            return {"fehler": z.partner.fehler or z.partner.modell_fehler, "offen": z.partner.offen()}
         if aktion == "schluessel_neu":
             z.daten["schluessel"] = secrets.token_urlsafe(24)
             await hass.async_add_executor_job(z.speichern)
@@ -583,7 +618,8 @@ class AktionAnsicht(HomeAssistantView):
         elif aktion == "nichts_verwerfen":
             # only unanswered recordings the list shows with the same filters (never your answers, never wakes)
             ids = wort.speicher.nichts_sammeln(str(daten.get("filter") or "offen"), daten.get("echo") or None,
-                                               daten.get("typ") or None, _text(daten.get("person"), 40))
+                                               daten.get("typ") or None, _text(daten.get("person"), 40),
+                                               _text(daten.get("heim"), 40))
             if ids:
                 await hass.async_add_executor_job(wort.speicher.urteilen, ids, VERWORFEN, None)
             z.erinnern()
@@ -596,7 +632,8 @@ class AktionAnsicht(HomeAssistantView):
                 raise ValueError("ungueltig")
             ids, bleiben = await hass.async_add_executor_job(lambda: wort.speicher.zeitraum_sammeln(
                 wort.wort, urteil, filter_=str(daten.get("filter") or "alle"), echo=_text(daten.get("echo"), 200),
-                typ=_text(daten.get("typ"), 40), person=_text(daten.get("person"), 40), zeit=zeit, version=version))
+                typ=_text(daten.get("typ"), 40), person=_text(daten.get("person"), 40), zeit=zeit, version=version,
+                heim=_text(daten.get("heim"), 40)))
             vorher: dict[str, dict[str, Any]] = {}
             if aktion == "zeitraum_urteil" and ids:
                 await hass.async_add_executor_job(wort.speicher.urteilen, ids, urteil, None, vorher)
@@ -861,6 +898,49 @@ class ClipsAnsicht(_GeraetAnsicht):
         return self.json({"ok": True, "stored": ergebnis, **({"duplicate": True} if ergebnis == "doppelt" else {})})
 
 
+class _ModellFuerHeim(_GeraetAnsicht):
+    """A linked studio in another home asks for the active version of a word (same key as devices)."""
+
+    async def _version(self, request: web.Request) -> tuple[Zentrale, Wort, int, str]:
+        z = self._pruefen(request)
+        wort = z.wort_nach_namen(request.query.get("word"), request.query.get("alt"))
+        if wort is None:
+            raise web.HTTPNotFound(text=json.dumps({"ok": False, "error": "kein_wort_im_ziel"}),
+                                   content_type="application/json")
+        nr = wort.speicher.daten.get("aktiv")
+        pfad = wort.speicher.modell_datei(int(nr)) if nr else ""
+        sha = await request.app[KEY_HASS].async_add_executor_job(datei_sha, pfad) if nr else None
+        if not nr or sha is None:
+            raise web.HTTPNotFound(text=json.dumps({"ok": False, "error": "kein_modell"}),
+                                   content_type="application/json")
+        heim = _text(request.query.get("home"), 40)
+        if heim:
+            z.heim_gesehen(heim, modell=True)
+        return z, wort, int(nr), sha
+
+
+class ModellInfo(_ModellFuerHeim):
+    url = "/api/sprachmodell/api/model"
+    extra_urls = ["/api/wake_word_studio/api/model"]  # noqa: RUF012 - as in HomeAssistantView
+    name = "api:sprachmodell:model"
+
+    async def get(self, request: web.Request) -> web.Response:
+        _z, wort, nr, sha = await self._version(request)
+        return self.json({"ok": True, "wort": wort.wort, "nr": nr, "sha256": sha,
+                          "cutoff": wort.speicher.aktive_schwelle()})
+
+
+class ModellDatei(_ModellFuerHeim):
+    url = "/api/sprachmodell/api/model/file"
+    extra_urls = ["/api/wake_word_studio/api/model/file"]  # noqa: RUF012 - as in HomeAssistantView
+    name = "api:sprachmodell:model:file"
+
+    async def get(self, request: web.Request) -> web.StreamResponse:
+        _z, wort, nr, _sha = await self._version(request)
+        return web.FileResponse(wort.speicher.modell_datei(nr),
+                                headers={"Content-Type": "application/octet-stream", "X-Version": str(nr)})
+
+
 @callback
 def ansichten_anmelden(hass: HomeAssistant) -> None:
     if hass.data.get(_ANGEMELDET):
@@ -870,6 +950,6 @@ def ansichten_anmelden(hass: HomeAssistant) -> None:
         DatenAnsicht, ListeAnsicht, TabelleAnsicht, AudioAnsicht, UrteilAnsicht, HochladenAnsicht, AufnahmeAnsicht,
         AktionAnsicht, RaumAnsicht, RaumAudio, TrainerAuftrag, TrainerListe, TrainerAudio, TrainerRaum, TrainerModell,
         TrainerStatus,
-        TrainerErgebnis, TrainerGehoert, TrainerVergleich, ClipsAnsicht, ClipsPing,
+        TrainerErgebnis, TrainerGehoert, TrainerVergleich, ClipsAnsicht, ClipsPing, ModellInfo, ModellDatei,
     ):
         hass.http.register_view(ansicht())

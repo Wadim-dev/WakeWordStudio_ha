@@ -66,6 +66,7 @@ from .const import (
     VERGLEICHE_MAX,
 )
 from .dauer import schaetzen
+from .partner import Partner
 from .raum import Raeume
 from .sammler import WAHL_ENDUNGEN, Sammler, alle_geraete, esphome_eintraege, geraete_info
 from .speicher import Speicher, jetzt, sichere_id
@@ -270,6 +271,8 @@ class Zentrale:
         self.daten: dict[str, Any] = {}
         self.woerter: dict[str, Wort] = {}
         self.sammler = Sammler(hass, self)
+        # link to a main studio in another home (this studio then only collects and forwards)
+        self.partner = Partner(hass, self)
         # every trainer that reported: id -> {"info", "kontakt" (datetime), "frei" (takes a run now)}
         self.trainer: dict[str, dict[str, Any]] = {}
         self._abgeholt: dict[str, float] = {}
@@ -533,6 +536,31 @@ class Zentrale:
                 if klein in (w.modell_id.lower(), w.anzeige.lower(), w.wort.lower()):
                     return w
         return None
+
+    def wort_nach_namen(self, *namen: Any) -> Wort | None:
+        """The word a linked studio means: by model id first, then by the word itself or its name on the devices."""
+        gesucht = [str(n).strip().lower() for n in namen if isinstance(n, str) and n.strip()]
+        for feld in ("modell_id", "wort", "anzeige"):
+            for name in gesucht:
+                for w in self.woerter.values():
+                    if str(getattr(w, feld)).lower() == name:
+                        return w
+        return None
+
+    @callback
+    def heim_gesehen(self, heim: str, modell: bool = False) -> None:
+        """A linked studio in another home sent a recording (or asked for a version): shown in the settings."""
+        heime = self.daten.setdefault("heime", {})
+        eintrag = heime.setdefault(heim, {})
+        if modell:
+            eintrag["modell"] = jetzt()
+        else:
+            eintrag["zuletzt"] = jetzt()
+            eintrag["anzahl"] = int(eintrag.get("anzahl") or 0) + 1
+        if len(heime) > 20:  # never grows without end: the oldest go
+            for alt in sorted(heime, key=lambda h: str(heime[h].get("zuletzt") or ""))[:-20]:
+                heime.pop(alt, None)
+        self.speichern_spaeter()
 
     def benutzte_geraete(self) -> set[str]:
         return {k for w in self.woerter.values() for k in w.geraete}
@@ -816,6 +844,17 @@ class Zentrale:
             _LOGGER.exception("Following a renamed device failed")
         self.reparaturen_pruefen()
         await self.jetzt_holen()
+        await self.weiterleiten()
+
+    async def weiterleiten(self) -> None:
+        """Linked to a main studio: send the waiting recordings there."""
+        if not self.partner.aktiv:
+            return
+        try:
+            if await self.partner.senden():
+                self.geaendert()
+        except Exception:
+            _LOGGER.exception("Sending recordings to the main studio failed")
 
     async def jetzt_holen(self) -> bool:
         """Ask the devices for new recordings. False if that failed."""
@@ -848,6 +887,17 @@ class Zentrale:
             self.geaendert()
         self.erinnern()
         await self.schwelle_pruefen()
+        await self.partner_modelle()
+
+    async def partner_modelle(self, _now: Any = None) -> None:
+        """Linked to a main studio: fetch and roll out its new versions."""
+        if not self.partner.aktiv:
+            return
+        try:
+            await self.partner.modelle_holen()
+        except Exception:
+            _LOGGER.exception("Fetching new versions from the main studio failed")
+        self.geaendert()
 
     @callback
     def _verlorene_laeufe(self) -> None:
@@ -1009,7 +1059,8 @@ class Zentrale:
              if w.speicher.statistik()["aeltestes_offen"]),
             default=None,
         )
-        if tage <= 0 or not aeltestes:
+        # linked to a main studio: recordings are reviewed there, nobody here is asked to
+        if tage <= 0 or not aeltestes or self.partner.aktiv:
             persistent_notification.async_dismiss(self.hass, HINWEIS_ID)
             return
         alter = datetime.now(UTC) - datetime.fromisoformat(aeltestes)
@@ -1026,6 +1077,13 @@ class Zentrale:
         persistent_notification.async_create(self.hass, text, title=NAME, notification_id=HINWEIS_ID)
 
     async def _nachts(self, _now: Any = None) -> None:
+        if self.partner.aktiv:
+            # this studio does not train: the main studio does. A new version from there is read by Home Assistant
+            # only when it starts, so restart now (night time) if one waits and that is wanted
+            if self.partner.cfg["neustart"] and self.daten.get("nach_neustart"):
+                _LOGGER.info("Restarting Home Assistant to read the new version from the main studio")
+                await self.hass.services.async_call("homeassistant", "restart")
+            return
         try:
             mindestens = max(1, int(self.opt("nachts_min_neu")))
         except (TypeError, ValueError):
@@ -1231,6 +1289,9 @@ class Zentrale:
             "geraet_rueckfall": bool(bericht.get("geraet_rueckfall")),
             "trainer": tid,
         }
+        heime = sp.statistik().get("heime") or {}
+        if heime:  # where the reviewed recordings of this run came from (this home and satellite studios)
+            lauf["heime"] = {h: x["bewertet"] for h, x in heime.items()}
         info = (self.trainer.get(tid) or {}).get("info") or {}
         if info.get("tempo"):
             lauf["tempo"] = info["tempo"]  # to scale this run for other trainers later
