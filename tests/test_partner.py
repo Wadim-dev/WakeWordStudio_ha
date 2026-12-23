@@ -154,6 +154,7 @@ async def test_verbindung_testen(hass: HomeAssistant, admin, api, aioclient_mock
         await _verbinden(admin)
         await hass.async_block_till_done()
     aioclient_mock.get(ZIEL + "/api/clips/ping", json={"ok": True})
+    aioclient_mock.get(ZIEL + "/api/words", status=404)  # a main studio before 1.0.57
     aioclient_mock.get(ZIEL + "/api/model", status=404, json={"ok": False, "error": "kein_modell"})
     r = await admin.post("/api/sprachmodell/aktion", json={"aktion": "partner_testen"})
     assert (await r.json()) == {"ok": True, "woerter": [{"wort": "Hey Lumi", "nr": None, "fehler": "kein_modell"}]}
@@ -174,6 +175,7 @@ async def test_neue_version_vom_hauptstudio(hass: HomeAssistant, admin, api, aio
         await hass.async_block_till_done()
     tflite = _tflite()
     sha = hashlib.sha256(tflite).hexdigest()
+    aioclient_mock.get(ZIEL + "/api/words", status=404)  # a main studio before 1.0.57
     aioclient_mock.get(ZIEL + "/api/model", json={"ok": True, "wort": "Hey Lumi", "nr": 51, "sha256": sha, "cutoff": 0.93})
     aioclient_mock.get(ZIEL + "/api/model/file", content=tflite)
     assert await api.partner.modelle_holen() == ["Hey Lumi"]
@@ -184,6 +186,7 @@ async def test_neue_version_vom_hauptstudio(hass: HomeAssistant, admin, api, aio
     assert os.path.isfile(hass.config.path("custom_wake_words", "hey_lumi.tflite"))
     zustand = api.partner.zustand(True)
     assert zustand["modelle"][0]["nr"] == 51 and zustand["modell_geprueft"]
+    assert zustand["modelle"][0]["haupt"] == 51 and zustand["modelle"][0]["wartet"] is True
     # the same version again: nothing new
     n = len(w.speicher.daten["versionen"])
     assert await api.partner.modelle_holen() == []
@@ -221,6 +224,7 @@ async def test_neue_version_fehler(hass: HomeAssistant, admin, api, aioclient_mo
     )
     for info, datei, fehler in faelle:
         aioclient_mock.clear_requests()
+        aioclient_mock.get(ZIEL + "/api/words", status=404)
         aioclient_mock.get(ZIEL + "/api/model", **info)
         if datei:
             aioclient_mock.get(ZIEL + "/api/model/file", **datei)
@@ -373,3 +377,70 @@ async def test_version_kommt_in_stuecken(hass: HomeAssistant, api, socket_enable
     sp = api.woerter["hey_lumi"].speicher
     with open(sp.modell_datei(sp.daten["aktiv"]), "rb") as gespeichert:
         assert gespeichert.read() == tflite
+
+
+async def test_woerter_verknuepfen(hass: HomeAssistant, admin, api, aioclient_mock) -> None:
+    """Each word goes to its counterpart only: the same name by itself, another one by choice, or none."""
+    w = api.woerter["hey_lumi"]
+    anderes = await api.wort_neu({"wort": "Computer"})
+    anderes.speicher.aufnahme_neu({"id": "c1", "quelle": "echo", "knoten": "bad"}, wav(ton=3200))
+    with patch("custom_components.sprachmodell.partner.Partner.senden", return_value=0), \
+            patch("custom_components.sprachmodell.partner.Partner.modelle_holen", return_value=[]):
+        await _verbinden(admin)
+        await hass.async_block_till_done()
+    assert api.partner.offen() == 3  # the main studio's words are not known yet: it is asked for each
+    ziele = [{"modell_id": "hey_lumi", "wort": "Hey Lumi", "anzeige": "Hey Lumi"},
+             {"modell_id": "rechner", "wort": "Rechner", "anzeige": "Rechner"}, "kaputt", {"wort": "ohne id"}]
+    aioclient_mock.get(ZIEL + "/api/clips/ping", json={"ok": True})
+    aioclient_mock.get(ZIEL + "/api/words", json={"ok": True, "words": ziele})
+    aioclient_mock.get(ZIEL + "/api/model", status=404, json={"ok": False, "error": "kein_modell"})
+    aioclient_mock.post(ZIEL + "/api/clips", json={"ok": True, "stored": "neu"})
+    r = await api.partner.testen()
+    assert [x["fehler"] for x in r["woerter"]] == ["kein_modell", "nicht_verknuepft"]
+    p = (await (await admin.get("/api/sprachmodell/daten")).json())["partner"]
+    assert [z["modell_id"] for z in p["ziele"]] == ["hey_lumi", "rechner"] and p["offen"] == 2
+    assert [(m["id"], m["gleiches"], m["verknuepft"]) for m in p["modelle"]] == [
+        ("hey_lumi", "hey_lumi", True), (anderes.id, None, False)]
+    # a word without a counterpart stays here and is no error
+    assert await api.partner.senden() == 2 and api.partner.fehler is None
+    assert "c1" in anderes.speicher.daten["aufnahmen"] and not anderes.speicher.daten["aufnahmen"]["c1"].get("weiter")
+    # linked by hand to a word of another name, the other one switched off
+    with patch("custom_components.sprachmodell.partner.Partner.senden", return_value=0), \
+            patch("custom_components.sprachmodell.partner.Partner.modelle_holen", return_value=[]):
+        await _verbinden(admin, woerter={anderes.id: "rechner", "hey_lumi": ""})
+        await hass.async_block_till_done()
+    w.speicher.aufnahme_neu({"id": "a9", "quelle": "echo", "knoten": "kueche"}, wav(ton=3300))
+    assert api.partner.offen() == 1
+    with patch("custom_components.sprachmodell.partner.FormData.add_field") as feld:
+        assert await api.partner.senden() == 1
+    meta = json.loads(feld.call_args_list[0].args[1])
+    assert meta["model"] == "rechner" and meta["word"] == "rechner"
+    assert api.partner._frage(anderes) == {"word": "rechner", "alt": "rechner", "from": "Computer", "home": "Eltern"}
+    aioclient_mock.mock_calls.clear()
+    assert await api.partner.modelle_holen() == []
+    assert [str(c[1].path).rsplit("/", 1)[-1] for c in aioclient_mock.mock_calls] == ["words", "model"]
+    # another main studio: its words are other ones, the choice starts anew
+    with patch("custom_components.sprachmodell.partner.Partner.senden", return_value=0), \
+            patch("custom_components.sprachmodell.partner.Partner.modelle_holen", return_value=[]):
+        await _verbinden(admin, adresse="https://anderes.example", woerter={anderes.id: "rechner"})
+        await hass.async_block_till_done()
+    assert api.partner.cfg["woerter"] == {} and "ziele" not in api.partner.stand
+    for falsch in ({"woerter": []}, {"woerter": {"a": 1}}, {"woerter": {"a": "x" * 81}}):
+        with pytest.raises(ValueError):
+            pruefung.partner(falsch)
+
+
+async def test_haupt_studio_zeigt_verknuepfungen(hass: HomeAssistant, hass_client_no_auth, api) -> None:
+    w = api.woerter["hey_lumi"]
+    client = await hass_client_no_auth()
+    url, kopf = "/api/wake_word_studio/api/", {"Authorization": "Bearer " + api.schluessel}
+    assert (await client.get(url + "words")).status == 403
+    d = await (await client.get(url + "words?home=Eltern", headers=kopf)).json()
+    assert d["words"] == [{"modell_id": "hey_lumi", "wort": "Hey Lumi", "anzeige": w.anzeige}]
+    v = w.speicher.version_neu(_tflite(), {"cutoff": 0.9})
+    w.speicher.daten["aktiv"] = v["nr"]
+    frage = "model?word=hey_lumi&alt=hey_lumi&from=Computer&home=Eltern"
+    assert (await client.get(url + frage, headers=kopf)).status == 200
+    assert api.daten["heime"]["Eltern"]["woerter"] == {"Computer": "Hey Lumi"}
+    await client.get(url + "words?home=Eltern", headers=kopf)  # asks anew: links that are gone disappear
+    assert api.daten["heime"]["Eltern"]["woerter"] == {}

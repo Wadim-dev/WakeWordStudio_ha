@@ -548,10 +548,14 @@ class Zentrale:
         return None
 
     @callback
-    def heim_gesehen(self, heim: str, modell: bool = False) -> None:
-        """A linked studio in another home sent a recording (or asked for a version): shown in the settings."""
+    def heim_gesehen(self, heim: str, modell: bool = False, woerter: dict[str, str] | None = None) -> None:
+        """A linked studio in another home sent a recording (or asked for a version): shown in the settings.
+        woerter: which of its words asked for which word here; empty = it is about to ask for all of them."""
         heime = self.daten.setdefault("heime", {})
         eintrag = heime.setdefault(heim, {})
+        if woerter is not None:
+            bisher = eintrag.get("woerter") or {}
+            eintrag["woerter"] = dict(list({**bisher, **woerter}.items())[-50:]) if woerter else {}
         if modell:
             eintrag["modell"] = jetzt()
         else:

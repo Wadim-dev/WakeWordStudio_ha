@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.57
+- **Linked words:** the satellite studio now shows which of its words belongs to which word of the main studio, and you can change it (*Settings → Main and satellite studio*). Words of the same name find each other; you can choose another word or *Do not link*. A word without a counterpart stays in the satellite entirely: nothing of it is sent and it is no longer reported as a problem.
+- The main studio lists the linked words of each home, for example *Computer → Computer*.
+- **Version numbers and overview in a satellite:** every studio counts its own versions, so the satellite now shows the main studio's number (*v72, from the main studio, v2 here*) and whether it still waits for a restart. The word page no longer says that training runs at night or that a trainer is missing.
+- The choice needs 1.0.57 in both studios. With an older main studio words of the same name keep finding each other.
+- No trainer update needed.
+
 ## 1.0.56
 - Fixed: a satellite studio reported *The version from the main studio arrived damaged* and never got the main studio's version, because only the first part of the file was read over the internet. Update the satellite studio; the main studio may stay on 1.0.55. Sending recordings was not affected.
 - No trainer update needed.

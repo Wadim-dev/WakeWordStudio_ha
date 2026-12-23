@@ -146,6 +146,11 @@ def partner(neu: dict[str, Any]) -> dict[str, Any]:
     for k in ("loeschen", "neustart"):
         if k in neu:
             aus[k] = _schalter(neu[k])
+    if "woerter" in neu:
+        woerter = neu["woerter"]
+        if not isinstance(woerter, dict) or len(woerter) > 200:
+            raise Ungueltig
+        aus["woerter"] = {_text(k, 80): _text(v, 80) for k, v in woerter.items()}
     if aus.get("adresse") and not aus.get("heim"):
         raise Ungueltig  # the main studio shows recordings as "<home> · <device>": a name is needed
     return aus
