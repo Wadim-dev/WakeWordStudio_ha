@@ -335,7 +335,13 @@ class Partner:
         ) as antwort:
             if antwort.status != 200:
                 raise ValueError(self._code(antwort.status))
-            tflite = await antwort.content.read(GROESSTES_MODELL + 1)
+            # read(n) returns what has arrived so far, over the internet only the first piece: read to the end
+            stuecke = bytearray()
+            async for stueck in antwort.content.iter_chunked(65536):
+                stuecke += stueck
+                if len(stuecke) > GROESSTES_MODELL:
+                    break
+            tflite = bytes(stuecke)
         if len(tflite) > GROESSTES_MODELL or hashlib.sha256(tflite).hexdigest() != info["sha256"]:
             raise ValueError("modell_kaputt")
         try:

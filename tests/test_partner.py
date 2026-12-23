@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
 from unittest.mock import patch
 
 import aiohttp
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
@@ -337,3 +340,36 @@ async def test_lange_namen_und_mehrere_woerter(hass: HomeAssistant, admin, api, 
     aioclient_mock.post(ZIEL + "/api/clips", exc=TimeoutError())
     assert await api.partner.senden() == 0
     assert len(aioclient_mock.mock_calls) == 1  # unreachable: not every recording waits for its own timeout
+
+
+async def test_version_kommt_in_stuecken(hass: HomeAssistant, api, socket_enabled) -> None:
+    """Over the internet a file arrives in pieces: all of them are read, and a file that is too large is stopped."""
+    tflite = _tflite()
+    antwort = {"daten": tflite}
+
+    async def info(_request: web.Request) -> web.Response:
+        return web.json_response({"ok": True, "nr": 51, "sha256": hashlib.sha256(tflite).hexdigest(), "cutoff": 0.93})
+
+    async def datei(request: web.Request) -> web.StreamResponse:
+        aus = web.StreamResponse()
+        await aus.prepare(request)
+        daten = antwort["daten"]
+        stueck = len(daten) // 4 + 1
+        for i in range(0, len(daten), stueck):
+            await aus.write(daten[i:i + stueck])
+            await asyncio.sleep(0.02)
+        return aus
+
+    app = web.Application()
+    app.router.add_get("/api/wake_word_studio/api/model", info)
+    app.router.add_get("/api/wake_word_studio/api/model/file", datei)
+    async with TestServer(app) as server:
+        api.daten["partner"] = {"adresse": str(server.make_url("")), "schluessel": "geheim-schluessel-123",
+                                "heim": "Eltern"}
+        antwort["daten"] = b"x" * (2 * 1024 * 1024 + 5)
+        assert await api.partner.modelle_holen() == [] and api.partner.modell_fehler == "modell_kaputt"
+        antwort["daten"] = tflite
+        assert await api.partner.modelle_holen() == ["Hey Lumi"] and api.partner.modell_fehler is None
+    sp = api.woerter["hey_lumi"].speicher
+    with open(sp.modell_datei(sp.daten["aktiv"]), "rb") as gespeichert:
+        assert gespeichert.read() == tflite

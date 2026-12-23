@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.56
+- Fixed: a satellite studio reported *The version from the main studio arrived damaged* and never got the main studio's version, because only the first part of the file was read over the internet. Update the satellite studio; the main studio may stay on 1.0.55. Sending recordings was not affected.
+- No trainer update needed.
+
 ## 1.0.55
 - **Main and satellite studio:** two homes can now improve the same wake word together, for example yours and your parents'. The studio in the other home becomes a *satellite*: it needs no trainer and runs on weak hardware, collects the recordings of its devices and sends each one to your *main studio*, where everything is reviewed and trained. Set it up in the satellite under *Settings → Main and satellite studio* with the address, the key (both shown in the main studio) and a name for that home.
 - **New versions go back by themselves:** the satellite checks once an hour which version is active in the main studio, checks the file and rolls it out to its own devices. If wanted, it restarts Home Assistant at night when a new version waits (on by default).
