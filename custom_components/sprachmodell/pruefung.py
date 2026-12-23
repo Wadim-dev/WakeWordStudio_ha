@@ -121,6 +121,36 @@ def zentrale(neu: dict[str, Any]) -> dict[str, Any]:
     return aus
 
 
+ADRESSE = re.compile(r"https?://[^\s/?#]+(?:/[^\s?#]*)?")
+SCHLUESSEL = re.compile(r"[A-Za-z0-9_-]{8,200}")
+
+
+def partner(neu: dict[str, Any]) -> dict[str, Any]:
+    """Link to a main studio in another home: address (http/https), its key, the name of this home and two
+    switches. An empty address turns the link off; an empty key keeps the stored one."""
+    if not isinstance(neu, dict):
+        raise Ungueltig
+    aus: dict[str, Any] = {}
+    if "adresse" in neu:
+        adresse = _text(neu["adresse"], 300)
+        if adresse and not ADRESSE.fullmatch(adresse):
+            raise Ungueltig
+        aus["adresse"] = adresse
+    if "schluessel" in neu:
+        schluessel = _text(neu["schluessel"], 200)
+        if schluessel and not SCHLUESSEL.fullmatch(schluessel):
+            raise Ungueltig
+        aus["schluessel"] = schluessel
+    if "heim" in neu:
+        aus["heim"] = _text(neu["heim"], 40)
+    for k in ("loeschen", "neustart"):
+        if k in neu:
+            aus[k] = _schalter(neu[k])
+    if aus.get("adresse") and not aus.get("heim"):
+        raise Ungueltig  # the main studio shows recordings as "<home> · <device>": a name is needed
+    return aus
+
+
 def wort(neu: dict[str, Any]) -> dict[str, Any]:
     """Settings of a word from a request: only known keys, each checked."""
     if not isinstance(neu, dict):

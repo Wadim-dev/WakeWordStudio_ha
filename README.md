@@ -231,6 +231,22 @@ Each device in the list has its own switches for *Keep wake clips* and the setup
 
 The word is found by the device and slot (or the model name). The same audio is stored only once, even if the device is asked for its clips later.
 
+### Main and satellite studio: two homes, one word
+
+<p align="center"><img src="https://raw.githubusercontent.com/Wadim-dev/WakeWordStudio_ha/main/docs/images/homes.png" alt="Origin of the recordings per home" width="900"></p>
+
+Do your parents use the same wake word, maybe in another language? Then let both homes improve it together. Your studio stays the **main studio** (reviewing, trainer). The studio in the other home becomes a **satellite**: it only collects and passes on, needs no trainer and little memory.
+
+1. Install Wake Word Studio in the other home (1.0.55 or newer in both), create the same word there and assign its devices. Turn on *Keep wake clips* on the devices.
+2. In the main studio open *Settings → Main and satellite studio* and copy the address and the key.
+3. In the satellite open the same card, tap *Make this studio a satellite instead*, enter both and a name for that home (e.g. *Parents*), then *Link*. *Test connection* shows whether the word is found.
+
+From then on every device recording goes to the main studio within about two minutes, and each version that becomes active there is fetched within the hour and rolled out in the satellite (a new version needs a restart of Home Assistant, by default at night). In the main studio each recording carries a badge with its home; *Review* and *History* filter by it, and the overview, the training page and every run show how much each home contributed.
+
+<p align="center"><img src="https://raw.githubusercontent.com/Wadim-dev/WakeWordStudio_ha/main/docs/images/homes-history.png" alt="History with a badge and a filter per home" width="900"></p>
+
+Good to know: the main studio needs an address the other home can reach (Home Assistant Cloud or your own external URL, best with https). The key lets its owner send recordings and act as a trainer, so share it only with homes you trust, and tell the people there that their recordings are sent to you.
+
 **Home Assistant Voice PE (community project):** the stock firmware keeps no wake clips, but [wakeword-studio-pe-trainer](https://github.com/hrabbach/wakeword-studio-pe-trainer) by hrabbach collects from it through this receiver. It is a proxy in front of Home Assistant's *Voice Support* app (Labs → *Next-generation voice*, Home Assistant 2026.12 or newer) that passes everything through and sends each checked wake, accepted or rejected, to the studio. Things to know: it is not part of the studio and builds on a preview that may change; score and threshold are not passed along, so these recordings are missing from the confidence table and the automatic threshold; and for a custom word the app cannot check, every wake passes while the device listens with a lowered threshold, so expect more false wakes while it runs.
 
 ---
@@ -300,6 +316,7 @@ No entity polls. Devices with wake clips are asked every two minutes and right a
 | Device missing | It needs a *Wake word* select in ESPHome. Devices without wake clips are listed too, with a note. |
 | *Device not found* repair | The device was replaced or is offline. A renamed device is followed by itself (word, room response and recordings move to the new name); only if it was renamed before 1.0.54 and the match is not clear, choose it again under the word → Word → Devices and slot. |
 | *No trainer connected* repair | Start the trainer app or container; check the key under Settings → Trainer. |
+| Satellite says *no word with this name* | Create the same word in the main studio (same spelling), then *Sync now*. |
 | Training stopped with *trainer did not report back* | The trainer restarted (update, out of memory). It adapts to memory by itself; start the run again. |
 | New version not on the device | Restart Home Assistant (repair message *New wake word version ready*); the word is then selected by itself. You can also use *Select on the devices* on the word page. |
 | *Trainer is slowed down* repair | The trainer mostly waits for memory or disk. Give its container more memory or move its disk to a local SSD (see *Settings → Trainer → Profile*). |
@@ -354,6 +371,8 @@ Den Trainer startest du aus dem Studio neu: Im Steckbrief jedes Trainers unter *
 **Mehrere Trainer:** Es können mehrere laufen, z. B. der Proxmox-Container als Haupttrainer und ein PC mit Grafikkarte, der nur ab und zu an ist. Alle trainieren aus denselben Aufnahmen und Daten in Home Assistant. Unter *Training → Automatik → Nächster Lauf auf* wählst du *Automatisch (schnellster freier)* oder einen festen Trainer; ist er aus oder nimmt keine Läufe an, übernehmen die anderen. Jeder Trainer zeigt seinen Zustand und wie lange ein Lauf bei ihm dauert: *gemessen* aus seinem letzten Lauf, sonst *geschätzt* aus einem kurzen Tempotest beim Start. Unter *Einstellungen → Trainer* stehen alle Trainer mit Steckbrief, dem Schalter *Nimmt Läufe an* und *Aus der Liste entfernen* für einen, der aus ist.
 
 **Grafikkarte (NVIDIA):** Mit dem Docker-Bild `:gpu` und `--gpus all` testet der Trainer die Karte beim Start und trainiert darauf, sonst automatisch auf dem Prozessor. Die Training-Seite zeigt das Ergebnis mit Grund und, wenn die Karte geht, die Wahl *Grafikkarte (automatisch) / Nur Prozessor*; jeder Lauf zeigt, worauf er lief. Getestet mit einer RTX 5080 und TensorFlow 2.21: Sie trainiert auf der Karte; erwartet wird, dass RTX 20 bis RTX 50 gehen. Die HA-App und der Proxmox-Container rechnen immer auf dem Prozessor. Docker Desktop unter Windows gibt Containern nur die Hälfte des Arbeitsspeichers; mehr Speicher macht das Training schneller: `[wsl2]` und zum Beispiel `memory=12GB` (zwei Zeilen, etwa drei Viertel des Arbeitsspeichers im PC) in die Datei `%UserProfile%\.wslconfig` schreiben, dann `wsl --shutdown` ausführen und Docker Desktop neu starten.
+
+**Haupt- und Zweit-Studio (zwei Zuhause, ein Wort):** Nutzen zum Beispiel deine Eltern dasselbe Aktivierungswort, verbessern es beide Haushalte gemeinsam. Dein Studio bleibt das Haupt-Studio (Prüfen, Trainer). Das Studio dort wird Zweit-Studio: Es sammelt nur und schickt weiter, braucht keinen Trainer und wenig Arbeitsspeicher. Einrichten: in beiden 1.0.55 oder neuer, dort dasselbe Wort anlegen, Geräte zuordnen und *Keep wake clips* einschalten; dann dort unter *Einstellungen → Haupt- und Zweit-Studio* Adresse und Schlüssel aus deinem Studio und einen Namen fürs Zuhause eintragen, *Verbinden*. Jede Aufnahme kommt innerhalb von etwa zwei Minuten bei dir an, mit einem Abzeichen des Zuhauses; *Prüfen* und *Verlauf* filtern danach, Übersicht, Training und jeder Lauf zeigen den Anteil je Zuhause. Neue aktive Versionen holt sich das Zweit-Studio innerhalb einer Stunde und spielt sie auf seine Geräte (Neustart von Home Assistant nachts, abschaltbar). Dein Home Assistant muss von dort erreichbar sein (Home Assistant Cloud oder eigene externe Adresse, am besten https). Gib den Schlüssel nur an Haushalte, denen du vertraust, und sag den Leuten dort, dass ihre Aufnahmen bei dir landen.
 
 Gefunden wird jedes ESPHome-Sprachgerät mit der Auswahl „Aktivierungswort“, egal wie es heißt. Geräte mit Firmware, die Aufnahmen aufhebt (z. B. TECHO, Schalter *Keep wake clips*), liefern ihre Aufnahmen von selbst.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.55
+- **Main and satellite studio:** two homes can now improve the same wake word together, for example yours and your parents'. The studio in the other home becomes a *satellite*: it needs no trainer and runs on weak hardware, collects the recordings of its devices and sends each one to your *main studio*, where everything is reviewed and trained. Set it up in the satellite under *Settings → Main and satellite studio* with the address, the key (both shown in the main studio) and a name for that home.
+- **New versions go back by themselves:** the satellite checks once an hour which version is active in the main studio, checks the file and rolls it out to its own devices. If wanted, it restarts Home Assistant at night when a new version waits (on by default).
+- **You see where every recording comes from:** each device recording carries a badge with its home once another home sends, *Review* and *History* can be filtered by home, the overview has an *Origin* card per home, and the training page and every run show how many reviewed recordings each home contributed.
+- Recordings wait in the satellite while the main studio cannot be reached and go out later. After they arrived they are deleted there (can be switched off). Answers already given in the satellite go along, recordings marked *unusable* stay there.
+- The automatic threshold is still set only from the devices of the main studio's own home. The main studio must be reachable from the other home (Home Assistant Cloud or your own external address).
+- No trainer update needed.
+
 ## 1.0.54
 - **The same moment on several devices** (idea #71): when two or more devices kept a recording of the same spoken word (within four seconds), every one of them now shows *Also heard by: Kitchen 0.97 · Living room 0.93* on the *Review* page and in *History*. Tap a device to listen to its recording, *Show this moment* to see only these recordings side by side. If their answers differ (one *said*, one *not said*), both get a hint, because loud recordings of one moment should carry the same answer; a quiet one may still be *unusable*. Nothing is answered for you.
 - **Filter by time and version** (idea #73): *History* and the table *Your answers vs. device confidence* on the *Quality* page get chips for *Today*, *Yesterday*, *3 days*, *7 days*, *Since the last training run* and a *Custom range* (from/to), plus one chip per model version that was on the devices at the time of the recording. They combine with all other filters. For recordings made before this update the version is estimated from the last time each version was rolled out.

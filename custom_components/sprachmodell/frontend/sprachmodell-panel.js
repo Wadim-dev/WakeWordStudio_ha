@@ -10,7 +10,7 @@ const TEXTE_DA = import(`./sprachmodell-texte.js${new URL(import.meta.url).searc
   .then((m) => { TEXTE = m.TEXTE; SPRACHNAMEN = m.SPRACHNAMEN; })
   .catch((e) => console.error('Wake Word Studio: texts could not be loaded', e));
 
-const VERSION = '1.0.54';
+const VERSION = '1.0.55';
 const KURVE_VERSIONEN = 12; // how many of the newest versions the curve shows
 const REPO = 'https://github.com/Wadim-dev/WakeWordStudio_ha';
 const BILD = 'ghcr.io/wadim-dev/wake-word-studio-trainer:latest';
@@ -28,6 +28,8 @@ const WORT_REITER = [
 const OHNE_WORT = ['zentrale', 'geraete', 'einstellungen', 'neu'];
 const ART_ICON = { wake: 'mdi:microphone-message', mistake: 'mdi:microphone-off', nearmiss: 'mdi:microphone-question', noise: 'mdi:waveform', aufnahme: 'mdi:upload', browser: 'mdi:microphone' };
 const LAEUFT = ['vorbereiten', 'daten', 'merkmale', 'training', 'test'];
+// homes of satellite studios: warm colours, so they never look like this home (the theme's blue)
+const HEIM_FARBEN = ['#ff9800', '#e91e63', '#ab47bc', '#26a69a', '#ffca28', '#9ccc65'];
 const FARBEN = ['#03a9f4', '#8bc34a', '#ff9800', '#e91e63', '#9c27b0', '#009688', '#ff5722', '#607d8b'];
 
 // a number from the server for a style or a calculation: anything that is not a finite number becomes the fallback
@@ -189,8 +191,11 @@ table.versionen tr.vdetail>td{padding:0 0 12px;background:transparent}
 .k.rund{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%}
 @media (prefers-reduced-motion:reduce){.studio .spielkopf{transition:none}}
 .knoepfe{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-select,input[type=time],input[type=text],input[type=number]{font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);box-sizing:border-box}
-input[type=text]{width:100%;max-width:440px}
+select,input[type=time],input[type=text],input[type=number],input[type=password],input[type=url]{font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);box-sizing:border-box}
+input[type=text],input[type=password],input[type=url]{width:100%;max-width:440px}
+.pa-mehr summary{cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:500;color:var(--primary-color);padding:4px 0;list-style:none}.pa-mehr summary::-webkit-details-marker{display:none}.pa-mehr summary ha-icon{--mdc-icon-size:18px}.pa-mehr[open] summary{margin-bottom:8px}
+.pa-teil{padding:12px 0;border-top:1px solid var(--divider-color)}.pa-teil:first-child{border-top:0;padding-top:0}.pa-teil h3{margin:0 0 6px}
+.pa-stand{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:10px 0}.pa-stand span:nth-child(odd){color:var(--secondary-text-color)}
 input[type=number]{width:96px}
 label.feld{display:block;margin:14px 0 5px;font-size:13px;color:var(--secondary-text-color)}
 .neustart{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.neustart select{flex:1 1 260px;min-width:0}
@@ -612,7 +617,13 @@ main:not(.still) .eintrag{animation:auftauchen .45s cubic-bezier(.2,.8,.3,1) bot
 .e-kopf{display:flex;align-items:center;gap:10px;min-width:0}
 .e-ikon{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none;color:var(--ef);background:color-mix(in srgb,var(--ef) 16%,transparent)}.e-ikon ha-icon{--mdc-icon-size:19px}
 .e-titel{display:flex;flex-direction:column;min-width:0;flex:1}.e-titel b{font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.e-titel .klein{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.e-meta{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.e-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:12px;color:var(--secondary-text-color);background:rgba(var(--rgb-primary-text-color,0,0,0),.06);white-space:nowrap}.e-chip ha-icon{--mdc-icon-size:13px}.e-chip.e-test{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
+.e-meta{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.e-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:12px;color:var(--secondary-text-color);background:rgba(var(--rgb-primary-text-color,0,0,0),.06);white-space:nowrap}.e-chip ha-icon{--mdc-icon-size:13px}.e-wo{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.e-wo .e-heim{padding:1px 8px}
+.e-chip.e-heim{color:var(--hc);background:color-mix(in srgb,var(--hc) 16%,transparent);font-weight:600}
+.heim-chip i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--hc);margin-right:2px}
+.heim-balken{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:10px 0 12px;background:rgba(var(--rgb-primary-text-color,0,0,0),.08)}.heim-balken i{display:block;height:100%;transition:width .6s}
+.t-heime,.l-heime{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}.l-heime{margin:6px 0 0}
+.heim-von{display:flex;align-items:center;gap:3px;color:var(--primary-color)}.heim-von ha-icon{--mdc-icon-size:14px}
+.e-chip.e-test{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
 .e-ton{display:flex;align-items:center;gap:12px;margin:12px 0 10px}
 .eintrag .spielen{width:48px;height:48px;flex:none;color:#fff;background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--ef) 70%,#fff),var(--ef));box-shadow:0 4px 16px color-mix(in srgb,var(--ef) 45%,transparent);transition:transform .2s}
 .eintrag .spielen:hover{transform:scale(1.06)}.eintrag .spielen:active{transform:scale(.94)}.eintrag .spielen circle{stroke:#fff;stroke-width:2.5}
@@ -647,7 +658,7 @@ class SprachmodellPanel extends HTMLElement {
     this.attachShadow({ mode: 'open' });
     this._daten = null;
     this._liste = null;
-    this._filter = { echo: '', verlauf: 'bewertet', seite: 0, urteil: '', sort: '', typ: '', person: '', nichts: false, zeit: '', zvon: '', zbis: '', version: '', moment: null };
+    this._filter = { echo: '', verlauf: 'bewertet', seite: 0, urteil: '', sort: '', typ: '', person: '', nichts: false, zeit: '', zvon: '', zbis: '', version: '', moment: null, heim: '' };
     this._person = this._merk('person') || '';
     this._autoplay = this._merk('autoplay') !== '0';
     this._blobs = new Map();
@@ -718,7 +729,7 @@ class SprachmodellPanel extends HTMLElement {
       if (wort !== this._wortId) { this._takesJe = this._takesJe || {}; if (this._wortId) this._takesJe[this._wortId] = this._rec.takes; this._rec.takes = (wort && this._takesJe[wort]) || []; }
       // filters belong to one word: another word has other devices and people, a filter kept from the last one
       // would hide its recordings without showing why
-      if (wort !== this._wortId) { Object.assign(this._filter, { echo: '', seite: 0, urteil: '', sort: '', typ: '', person: '', nichts: false, zelle: null, zeit: '', zvon: '', zbis: '', version: '', moment: null }); this._tbEcho = ''; this._tbHer = null; this._vonQualitaet = null; this._aktiv = 0; }
+      if (wort !== this._wortId) { Object.assign(this._filter, { echo: '', seite: 0, urteil: '', sort: '', typ: '', person: '', nichts: false, zelle: null, zeit: '', zvon: '', zbis: '', version: '', moment: null, heim: '' }); this._tbEcho = ''; this._tbHer = null; this._vonQualitaet = null; this._aktiv = 0; }
       else if (neu !== this._reiter) { this._filter.seite = 0; this._aktiv = 0; }
       this._schnitt = null; this._spaeter = false;
       this._reiter = neu; this._wortId = wort;
@@ -738,7 +749,7 @@ class SprachmodellPanel extends HTMLElement {
   disconnectedCallback() { window.removeEventListener('keydown', this._taste); for (const ev of ['pointerup', 'pointercancel', 'blur']) window.removeEventListener(ev, this._los, true); this._zeiger = false; this._audio.pause(); this._recStopp(); if (this._raumD) this._raumSchliessen(); }
 
   // Formular offen und geändert? Dann nicht unter den Fingern neu zeichnen
-  _bearbeitet() { return ['neu', 'wort'].includes(this._reiter) && this._entwurf && this._entwurf._geaendert; }
+  _bearbeitet() { return (['neu', 'wort'].includes(this._reiter) && this._entwurf && this._entwurf._geaendert) || (this._reiter === 'einstellungen' && !!this._pEntwurf); }
 
   // In the middle of something a refresh from the background would destroy: recording, an edited word, the trim
   // editor, the "other word" picker, a field you are typing in or a list you have open.
@@ -837,7 +848,7 @@ class SprachmodellPanel extends HTMLElement {
         }
       }
       const ew = this._wortId ? '&wort=' + encodeURIComponent(this._wortId) : '';
-      const ef = this._filter.echo ? '&echo=' + encodeURIComponent(this._filter.echo) : '';
+      const ef = (this._filter.echo ? '&echo=' + encodeURIComponent(this._filter.echo) : '') + (this._filter.heim ? '&heim=' + encodeURIComponent(this._filter.heim) : '');
       if (this._daten.wort && this._reiter === 'pruefen') this._liste = await this._api('GET', 'liste?filter=offen' + ew + ef);
       if (this._daten.wort && this._reiter === 'verlauf') { const z = this._filter.zelle, mo = this._filter.moment; this._liste = await this._api('GET', (mo ? `liste?filter=alle&moment=${encodeURIComponent(mo.id)}&seite=${this._filter.seite}` : z ? `liste?filter=alle&zeile=${encodeURIComponent(z.zeile)}&von=${encodeURIComponent(z.von)}&bis=${encodeURIComponent(z.bis)}&seite=${this._filter.seite}${this._zeitQuery()}` : `liste?filter=${this._filter.verlauf}&seite=${this._filter.seite}${this._filter.verlauf === 'bewertet' ? (this._filter.urteil ? '&art=' + this._filter.urteil : '') + (this._filter.sort ? '&sort=' + this._filter.sort : '') : ''}${this._verlaufFilter()}${this._zeitQuery()}`) + ew + (mo ? '' : z ? (z.echo ? '&echo=' + encodeURIComponent(z.echo) : '') : ef)); if (this._liste && typeof this._liste.seite === 'number') this._filter.seite = this._liste.seite; }
       // the table on the quality page for a time range or a version comes on its own; without one it is in the data
@@ -951,7 +962,7 @@ ${unter ? `<div class="st-unter">${unter}</div>` : ''}</${reiter ? 'ha-card' : '
   }
 
   _held() {
-    const d = this._daten, ws = d.woerter, tr = d.trainer;
+    const d = this._daten, ws = d.woerter, tr = d.trainer, pa = d.partner || {};
     const lauf = ws.find((w) => LAEUFT.includes((w.training || {}).phase));
     let icon, titel, text, knopf = '', farbe, art = '', balken = '';
     if (lauf) {
@@ -964,8 +975,16 @@ ${unter ? `<div class="st-unter">${unter}</div>` : ''}</${reiter ? 'ha-card' : '
     } else if ((d.nach_neustart || []).length) {
       const namen = d.nach_neustart.map((id) => (ws.find((w) => w.id === id) || {}).wort).filter(Boolean).join(', ');
       farbe = 'var(--primary-color)'; icon = 'mdi:restart';
-      titel = this.t('h_neustart', { w: namen }); text = this.t('h_neustart_text');
+      titel = this.t('h_neustart', { w: namen });
+      text = pa.aktiv && pa.neustart ? this.t('h_neustart_pa', { z: String(d.einstellungen.uhrzeit || '').slice(0, 5) }) : this.t('h_neustart_text');
       knopf = this._admin ? `<button class="k haupt" data-a="reparaturen"><ha-icon icon="mdi:restart"></ha-icon>${esc(this.t('h_neustart_knopf'))}</button>` : '';
+    } else if (pa.aktiv) {
+      // linked to a main studio: nothing to review or train here
+      const f = pa.fehler || pa.modell_fehler;
+      farbe = f ? 'var(--error-color,#f44336)' : 'var(--success-color,#4caf50)'; icon = f ? 'mdi:home-alert-outline' : 'mdi:home-export-outline';
+      titel = this.t(f ? 'h_pa_fehler' : 'h_pa_titel');
+      text = f ? this._paFehler(f) : this.t('h_pa_text', { n: pa.gesendet || 0, z: pa.zuletzt ? this._zeit(pa.zuletzt) : '–' });
+      knopf = this._admin ? `<button class="k" data-reiter="einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon>${esc(this.t('h_pa_knopf'))}</button>` : '';
     } else if (d.offen) {
       const w = ws.filter((x) => x.offen).sort((x, y) => y.offen - x.offen)[0];
       farbe = 'var(--warning-color,#ff9800)'; icon = 'mdi:playlist-check';
@@ -986,12 +1005,14 @@ ${unter ? `<div class="st-unter">${unter}</div>` : ''}</${reiter ? 'ha-card' : '
       ['mdi:speaker-wireless', this.t(d.geraete.length === 1 ? 'z_geraet' : 'z_geraete', { n: d.geraete.length })],
       ['mdi:microphone-outline', this.t('h_aufnahmen', { n: summe('aufnahmen') })],
       ['mdi:check-all', this.t('h_bewertet', { n: summe('bewertet') })],
+      ...(pa.aktiv ? [['mdi:home-export-outline', this.t('heim_rolle_zweit', { h: pa.heim })]] : (pa.heime || []).length ? [['mdi:home-import-outline', this.t('heim_rolle_haupt', { h: pa.heime.map((x) => x.name).join(', ') })]] : []),
     ].map(([i, x]) => `<span class="pille"><ha-icon icon="${i}"></ha-icon>${esc(x)}</span>`).join('');
     return `<ha-card class="held ${art}" style="--hf:${farbe}"><div class="held-ikon"><ha-icon icon="${icon}"></ha-icon></div><div class="held-text"><div class="held-titel">${esc(titel)}</div><div class="klein">${esc(text)}</div>${balken}<div class="pillen">${pillen}</div></div>${knopf ? `<div class="held-knopf">${knopf}</div>` : ''}</ha-card>`;
   }
 
   _trainerKachel() {
-    const tr = this._daten.trainer, i = tr.info || {}, l = tr.last || {};
+    const tr = this._daten.trainer, i = tr.info || {}, l = tr.last || {}, pa = this._daten.partner || {};
+    if (pa.aktiv && !tr.online) return `<ha-card class="kachel" data-reiter="einstellungen"><div class="zeile weit"><div class="klein"><ha-icon icon="mdi:school-outline"></ha-icon> ${esc(this.t('z_trainer'))}</div><span class="status an"><i></i>${esc(this.t('h_pa_trainer'))}</span></div><div class="klein" style="margin-top:6px;line-height:1.5">${esc(this.t('h_pa_trainer_text'))}</div></ha-card>`;
     const laeuft = this._daten.woerter.some((w) => LAEUFT.includes((w.training || {}).phase));
     const n = (tr.liste || []).length;
     const status = n > 1 ? this._trainerStatus() : tr.online ? (laeuft ? this.t('h_tr_arbeitet') : this.t('z_trainer_an')) : tr.kontakt ? this.t('z_trainer_aus') : this.t('z_trainer_nie');
@@ -1023,7 +1044,11 @@ ${unter ? `<div class="st-unter">${unter}</div>` : ''}</${reiter ? 'ha-card' : '
 
   _reiheKachel() {
     const d = this._daten, reihe = d.reihe.map((id) => d.woerter.find((w) => w.id === id)).filter(Boolean);
-    const nachts = d.woerter.some((w) => w.nachts);
+    const nachts = d.woerter.some((w) => w.nachts), pa = d.partner || {};
+    // a satellite studio does not train: its night time is the restart for a new version from the main studio
+    if (pa.aktiv) return `<ha-card class="kachel" data-reiter="einstellungen"><div class="zeile weit"><div class="klein"><ha-icon icon="mdi:format-list-numbered"></ha-icon> ${esc(this.t('z_reihe'))}</div><span class="klein">0</span></div>
+<div class="leer-klein"><ha-icon icon="mdi:home-export-outline"></ha-icon><span>${esc(this.t('h_pa_reihe'))}</span></div>
+${pa.neustart ? `<div class="klein" style="margin-top:8px"><ha-icon icon="mdi:weather-night" style="--mdc-icon-size:16px"></ha-icon> ${esc(this.t('h_pa_nachts', { u: String(d.einstellungen.uhrzeit).slice(0, 5) }))}</div>` : ''}</ha-card>`;
     return `<ha-card class="kachel" data-reiter="einstellungen"><div class="zeile weit"><div class="klein"><ha-icon icon="mdi:format-list-numbered"></ha-icon> ${esc(this.t('z_reihe'))}</div><span class="klein">${reihe.length}</span></div>
 ${reihe.length ? `<ol class="reihe-liste">${reihe.map((w) => `<li><span class="punkt" style="background:${this._farbe(w)}"></span>${esc(w.wort)}</li>`).join('')}</ol>` : `<div class="leer-klein"><ha-icon icon="mdi:sleep"></ha-icon><span>${esc(this.t('z_reihe_leer'))}</span></div>`}
 ${nachts ? `<div class="klein" style="margin-top:8px"><ha-icon icon="mdi:weather-night" style="--mdc-icon-size:16px"></ha-icon> ${esc(this.t('h_nachts', { u: String(d.einstellungen.uhrzeit).slice(0, 5) }))}</div>` : ''}</ha-card>`;
@@ -1269,6 +1294,7 @@ ${this._stat({ icon: laeuft ? 'mdi:auto-fix' : 'mdi:school-outline', titel: this
 ${this._stat({ icon: 'mdi:speaker-wireless', titel: this.t('ue_geraete'), wert: String(geraete.length), reiter: this._admin ? 'wort' : 'geraete', n: 3, unter: esc(geraete.join(', ') || this.t('z_kein_geraet')) })}
 </div>
 <ha-card><h2>${esc(this.t('ue_alltag'))}</h2>${this._alltag()}</ha-card>
+${this._herkunft(s)}
 ${this._weg(w, v)}`;
   }
 
@@ -1329,8 +1355,10 @@ ${this._stat({ icon: 'mdi:target', titel: this.t('al_genau'), wert: quote == nul
     if (this._filter.echo && !(this._filter.echo in jeEcho)) jeEcho[this._filter.echo] = 0;  // the chosen device stays visible, even when it has nothing left
     const echoChips = Object.entries(jeEcho).map(([e, n]) => `<button class="chip ${this._filter.echo === e ? 'an' : ''}" data-echo="${esc(e)}">${esc(e)} · ${esc(n)}</button>`).join('');
     const mitVorschlag = l.eintraege.filter((a) => a.vorschlag).length;
+    const heimChips = this._heimChips(l.heime);
     // one device done, others still waiting: keep the device chips and offer the rest right away
-    if (!l.gesamt && this._filter.echo && s.offen) return `<div class="zeile weit pr-leiste"><div class="zeile"><button class="chip" data-echo="">${esc(this.t('pr_alle'))} · ${esc(s.offen)}</button>${echoChips}</div></div>
+    if (!l.gesamt && this._filter.heim && s.offen) return `${heimChips}<ha-card><div class="leer"><ha-icon icon="mdi:check-all"></ha-icon><p>${esc(this.t('pr_leer_filter', { g: this._heimName(this._filter.heim) }))}</p><p class="klein">${esc(this.t('pr_leer_filter_text', { n: s.offen }))}</p><button class="k haupt" data-heim=""><ha-icon icon="mdi:filter-remove-outline"></ha-icon>${esc(this.t('pr_alle_zeigen', { n: s.offen }))}</button></div></ha-card>`;
+    if (!l.gesamt && this._filter.echo && s.offen) return `${heimChips}<div class="zeile weit pr-leiste"><div class="zeile"><button class="chip" data-echo="">${esc(this.t('pr_alle'))} · ${esc(s.offen)}</button>${echoChips}</div></div>
 <ha-card><div class="leer"><ha-icon icon="mdi:check-all"></ha-icon><p>${esc(this.t('pr_leer_filter', { g: this._filter.echo }))}</p><p class="klein">${esc(this.t('pr_leer_filter_text', { n: s.offen }))}</p><button class="k haupt" data-echo=""><ha-icon icon="mdi:filter-remove-outline"></ha-icon>${esc(this.t('pr_alle_zeigen', { n: s.offen }))}</button></div></ha-card>`;
     if (!l.gesamt) return `<ha-card><div class="leer"><ha-icon icon="mdi:check-all"></ha-icon><p>${esc(this.t('pr_leer'))}</p><p class="klein">${esc(this.t('pr_leer_text'))}</p><button class="k" data-a="holen"><ha-icon icon="mdi:download-outline"></ha-icon>${esc(this.t('pr_holen'))}</button></div></ha-card>`;
     const fertig = (this._prGemacht || {})[this._wortId] || 0, alle = fertig + s.offen;
@@ -1340,7 +1368,7 @@ ${this._stat({ icon: 'mdi:target', titel: this.t('al_genau'), wert: quote == nul
 <div class="pr-text"><b>${esc(this.t('pr_kopf_offen', { n: s.offen }))}</b><span class="klein">${esc(fertig ? this.t('pr_kopf_fertig', { n: fertig }) : this.t('pr_kopf_los'))}</span></div>
 ${mitVorschlag ? `<button class="k haupt pr-alle" data-a="alle_vorschlaege"><ha-icon icon="mdi:creation"></ha-icon>${esc(this.t('pr_vorschlaege', { n: mitVorschlag }))}</button>` : ''}
 ${l.nichts_offen ? `<button class="k pr-alle" data-a="nichts_verwerfen" data-n="${esc(l.nichts_offen)}" title="${esc(this.t('v_nichts_weg_t'))}"><ha-icon icon="mdi:delete-outline"></ha-icon>${esc(this.t('v_nichts_weg', { n: l.nichts_offen }))}</button>` : ''}</div>
-<div class="zeile weit pr-leiste"><div class="zeile"><button class="chip ${!this._filter.echo ? 'an' : ''}" data-echo="">${esc(this.t('pr_alle'))} · ${esc(s.offen)}</button>${echoChips}</div>
+${heimChips}<div class="zeile weit pr-leiste"><div class="zeile"><button class="chip ${!this._filter.echo ? 'an' : ''}" data-echo="">${esc(this.t('pr_alle'))} · ${esc(s.offen)}</button>${echoChips}</div>
 <label class="pr-auto klein"><input type="checkbox" id="autoplay" ${this._autoplay ? 'checked' : ''}><span class="pr-auto-s"></span>${esc(this.t('pr_autoplay'))}</label></div>
 <div class="klein pr-tasten">${this._andere().length ? this.t('pr_tasten') : this.t('pr_tasten').replace(/ · <b>3<\/b>[^·]*/, '')}</div>
 <div class="liste">${l.eintraege.map((a, i) => this._eintrag(a, i, true)).join('')}</div>
@@ -1359,7 +1387,7 @@ ${l.gesamt > l.eintraege.length ? `<div class="leer klein">${esc(this.t('pr_weit
     const ki = (pruefen && a.vorschlag) || a.gehoert != null || sc != null;
     const zweifel = !pruefen && sc != null && ((a.urteil === 'wort' && sc < 0.2) || (a.urteil === 'kein_wort' && sc >= (cu != null ? cu : 0.9)));
     return `<div class="eintrag" tabindex="-1" data-id="${esc(a.id)}" data-i="${i}" style="--ef:${farbe};--n:${Math.min(i, 8)}">
-<div class="e-kopf"><span class="e-ikon"><ha-icon icon="${esc(ART_ICON[art] || 'mdi:waveform')}"></ha-icon></span><div class="e-titel"><b>${esc(this.t('a_' + art))}</b>${a.echo ? `<span class="klein">${esc(a.echo)}</span>` : ''}</div>
+<div class="e-kopf"><span class="e-ikon"><ha-icon icon="${esc(ART_ICON[art] || 'mdi:waveform')}"></ha-icon></span><div class="e-titel"><b>${esc(this.t('a_' + art))}</b>${a.echo || a.heim ? `<span class="klein e-wo">${a.heim || (a.quelle === 'echo' && Object.keys(this._daten.wort.statistik.heime || {}).length) ? this._heimMarke(a.heim) : ''}${esc(a.heim && String(a.echo).startsWith(a.heim + ' · ') ? String(a.echo).slice(a.heim.length + 3) : a.echo || '')}</span>` : ''}</div>
 <div class="e-meta"><span class="e-chip"><ha-icon icon="mdi:clock-outline"></ha-icon>${this._zeit(a.zeit)}</span>${a.dauer ? `<span class="e-chip">${this._zahl(a.dauer, 1)} s</span>` : ''}${a.test ? `<span class="e-chip e-test"><ha-icon icon="mdi:flask-outline"></ha-icon>${esc(this.t('pr_test'))}</span>` : ''}</div></div>
 <div class="e-ton"><button class="spielen" data-spielen="${esc(a.id)}" title="${esc(this.t('pr_abspielen'))}"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="25"></circle></svg><ha-icon icon="mdi:play"></ha-icon></button>
 <div class="welle" data-welle="${esc(a.id)}" ${Array.isArray(a.schnitt) ? `data-von="${esc(a.schnitt[0])}" data-bis="${esc(a.schnitt[1])}"` : ''} title="${esc(this.t('pr_welle_t'))}"><canvas></canvas><div class="gespielt"></div><div class="spielkopf"></div></div></div>
@@ -2026,7 +2054,7 @@ ${sicher ? '' : `<div class="hinweis">${esc(this.t('au_kein_mikro'))}</div>`}
   // bulk answer for the chosen time range: preview with the count first, one undo takes it all back
   async _zeitraumUrteil(urteil) {
     const f = this._filter, wort = this._wortId;
-    const basis = { wort, filter: 'alle', echo: f.echo, typ: f.typ, person: f.person, urteil, ...this._zeitWerte() };
+    const basis = { wort, filter: 'alle', echo: f.echo, typ: f.typ, person: f.person, heim: f.heim, urteil, ...this._zeitWerte() };
     try {
       const v = await this._api('POST', 'aktion', { aktion: 'zeitraum_vorschau', ...basis });
       if (!v.n) { this._meldung(this.t(v.bleiben ? 'zt_nichts_bleiben' : 'zt_nichts', { b: v.bleiben })); return; }
@@ -2067,9 +2095,10 @@ ${sicher ? '' : `<div class="hinweis">${esc(this.t('au_kein_mikro'))}</div>`}
     const nichts = l.nichts || f.nichts ? `${leute ? '<span class="v-trenn"></span>' : ''}<button class="chip ${f.nichts ? 'an' : ''}" data-vnichts="1"><ha-icon icon="mdi:ear-hearing-off" style="--mdc-icon-size:16px"></ha-icon>${esc(this.t('v_nichts', { n: l.nichts || 0 }))}</button>` : '';
     const en = Object.keys(echos).sort((a, b) => a.localeCompare(b));
     const geraete = en.length > 1 || f.echo ? `${chip('data-echo', '', !f.echo, this.t('pr_alle'))}${en.map((n) => chip('data-echo', n, f.echo === n, n + ' (' + echos[n] + ')')).join('')}` : '';
-    if (!geraete && !typen && !leute && !nichts) return '';
+    const heime = this._heimChips(l.heime);
+    if (!heime && !geraete && !typen && !leute && !nichts) return '';
     const weg = f.nichts && l.nichts_offen ? `<button class="k v-weg" data-a="nichts_verwerfen" data-n="${esc(l.nichts_offen)}" title="${esc(this.t('v_nichts_weg_t'))}"><ha-icon icon="mdi:delete-outline"></ha-icon>${esc(this.t('v_nichts_weg', { n: l.nichts_offen }))}</button>` : '';
-    return `${geraete ? `<div class="zeile v-entscheid v-arten">${geraete}</div>` : ''}${typen ? `<div class="zeile v-entscheid v-arten">${typen}</div>` : ''}${leute || nichts ? `<div class="zeile v-entscheid v-arten">${leute}${nichts}${weg}</div>` : ''}`;
+    return `${heime}${geraete ? `<div class="zeile v-entscheid v-arten">${geraete}</div>` : ''}${typen ? `<div class="zeile v-entscheid v-arten">${typen}</div>` : ''}${leute || nichts ? `<div class="zeile v-entscheid v-arten">${leute}${nichts}${weg}</div>` : ''}`;
   }
 
   _verlauf() {
@@ -2387,7 +2416,9 @@ ${this._klapp('k_protokoll', 'mdi:text-box-outline', this.t('t_protokoll'), [thi
     const feierKey = t.phase === 'fertig' && t.besser && t.version ? w.id + '|' + t.version : '';
     const feier = feierKey && !(this._gefeiert || (this._gefeiert = new Set())).has(feierKey);
     if (feier) this._gefeiert.add(feierKey);
-    return `${!tr.online && !tr.kontakt ? `<div class="hinweis"><b>${esc(this.t('t_kein_trainer'))}</b><br>${this.t('t_kein_trainer_text')}</div>` : ''}
+    const hk = (w.statistik || {}).heime || {}, hkn = Object.keys(hk).sort((a, b) => (a === '_hier' ? -1 : b === '_hier' ? 1 : a.localeCompare(b)));
+    const herkunft = hkn.length ? `<div class="t-heime"><span class="klein">${esc(this.t('heim_training'))}</span>${hkn.map((h) => this._heimMarke(h).replace('</span>', ` · ${esc(hk[h].bewertet)}</span>`)).join('')}</div>` : '';
+    return `${herkunft}${(this._daten.partner || {}).aktiv ? `<div class="hinweis">${esc(this.t('pa_training_hinweis'))}</div>` : !tr.online && !tr.kontakt ? `<div class="hinweis"><b>${esc(this.t('t_kein_trainer'))}</b><br>${this.t('t_kein_trainer_text')}</div>` : ''}
 <ha-card class="${laeuft ? 'laeuft' : ''} ${feier ? 'gefeiert' : ''}"><div class="zeile weit"><h2 style="margin:0">${esc(this.t('p_' + t.phase))}</h2><span class="klein"><span class="punkt ${tr.online ? 'an' : ''}"></span>${esc(tr.online ? this.t('t_trainer_an') : tr.kontakt ? this.t('t_trainer_zuletzt', { z: this._zeit(tr.kontakt) }) : this.t('t_trainer_nie'))}</span></div>
 ${laeuft ? `${this._zauber(w)}<div class="fortschritt"><i style="width:${num(t.prozent, 3)}%"></i></div><div class="zeile weit klein"><span>${esc(this._schritt(t.schritt))}</span><span>${t.prozent != null ? Math.round(t.prozent) + ' %' : ''}${t.restzeit_min != null ? ' · ' + esc(this.t('t_noch', { z: this._dauer(t.restzeit_min) })) : ''}</span></div>${t.restzeit_min != null ? `<div class="klein" style="text-align:right">${esc(this._fertigText(t))}</div>` : ''}${t.start ? `<div class="klein">${esc(this.t('t_gestartet', { z: this._zeit(t.start) }))}</div>` : ''}` : ''}
 ${t.vergleich && (laeuft || t.phase === 'wartet') ? `<p class="vf-lauf"><ha-icon icon="mdi:scale-balance"></ha-icon>${esc(this.t('vf_titel_lauf', { a: t.vergleich.a, b: t.vergleich.b }))}</p>` : ''}
@@ -2414,7 +2445,7 @@ ${this._klapp('k_laeufe', 'mdi:history', this.t('t_laeufe'), this._laeufeKurz(w)
   const extra = [l.dauer_min != null ? this._dauer(l.dauer_min) : '', l.geraet === 'gpu' || l.geraet_rueckfall ? this.t(l.geraet_rueckfall ? 'l_rueckfall' : 'l_gpu') : '', l.trainer_name && (this._daten.trainer.liste || []).length > 1 ? l.trainer_name : ''].filter(Boolean);
   return `<div class="lauf ${art}" style="--n:${Math.min(i, 8)}"><span class="l-punkt"><ha-icon icon="${icon}"></ha-icon></span><div class="l-inhalt"><div class="zeile weit"><span class="l-titel">${esc(this._ergebnisText(l.ergebnis))}${l.version ? ` <span class="l-v">v${esc(String(l.version))}</span>` : ''}</span><span class="klein">${this._datum(l.ende)}</span></div>
 <div class="l-werte"><span>${esc(this.t('t_vorher'))} ${wert(l.alt)}</span><ha-icon icon="mdi:arrow-right"></ha-icon><span>${esc(this.t('t_nachher'))} ${wert(l.neu)}</span></div>
-${l.hinweis || extra.length ? `<div class="klein">${esc([l.hinweis, ...extra].filter(Boolean).join(' · '))}</div>` : ''}</div></div>`;
+${l.hinweis || extra.length ? `<div class="klein">${esc([l.hinweis, ...extra].filter(Boolean).join(' · '))}</div>` : ''}${l.heime && Object.keys(l.heime).length > 1 ? `<div class="l-heime">${Object.entries(l.heime).map(([h, n]) => this._heimMarke(h).replace('</span>', ` · ${esc(n)}</span>`)).join('')}</div>` : ''}</div></div>`;
 }).join('')}</div>` : `<div class="klein">${esc(this.t('t_kein_lauf'))}</div>`}`)}`;
   }
 
@@ -2470,7 +2501,7 @@ ${summe ? `<div class="tb-rahmen"><table class="tb"><tr><th class="tb-r klein">$
       const fair = this._fairGegenAktiv(w, x), fu = fair ? fair.vergleich.urteil : '';
       const stand = fair ? 'fair_' + fu : x.status === 'verworfen' && vg && vg.urteil === 'gleich' ? 'gleich' : x.status;
       const details = fair || vg || b.alt !== undefined;
-      return `<tr class="vrow ${details ? 'klickbar' : ''} ${offen ? 'offen' : ''}" ${details ? `data-vgl="${esc(x.nr)}" title="${esc(this.t('q_details'))}"` : ''}><td>${details ? '<ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon>' : ''}v${esc(x.nr)}<div class="klein">${this._datum(x.zeit)}</div></td><td>${this._pct(n.trefferquote)}</td><td>${this._pct(n.trefferquote_alltag)}</td><td>${this._pct(n.trefferquote_schwer)}</td><td>${this._zahl(n.fehlausloeser_pro_stunde, 1)}/${esc(this.t('std'))}</td><td class="${x.status === 'aktiv' || fu === 'besser' ? 'gruen' : ''}">${esc(this.t('s_' + stand))}</td><td class="z">${x.status !== 'aktiv' && this._admin ? `<button class="k ${fu === 'besser' ? 'haupt' : ''}" data-a="einspielen" data-nr="${esc(x.nr)}">${esc(this.t('q_einspielen'))}</button>` : ''}</td></tr>
+      return `<tr class="vrow ${details ? 'klickbar' : ''} ${offen ? 'offen' : ''}" ${details ? `data-vgl="${esc(x.nr)}" title="${esc(this.t('q_details'))}"` : ''}><td>${details ? '<ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon>' : ''}v${esc(x.nr)}<div class="klein">${this._datum(x.zeit)}</div>${b.herkunft === 'partner' ? `<div class="klein heim-von"><ha-icon icon="mdi:home-import-outline"></ha-icon>${esc(this.t('pa_von_haupt', { n: b.partner_nr ?? '?' }))}</div>` : ''}</td><td>${this._pct(n.trefferquote)}</td><td>${this._pct(n.trefferquote_alltag)}</td><td>${this._pct(n.trefferquote_schwer)}</td><td>${this._zahl(n.fehlausloeser_pro_stunde, 1)}/${esc(this.t('std'))}</td><td class="${x.status === 'aktiv' || fu === 'besser' ? 'gruen' : ''}">${esc(this.t('s_' + stand))}</td><td class="z">${x.status !== 'aktiv' && this._admin ? `<button class="k ${fu === 'besser' ? 'haupt' : ''}" data-a="einspielen" data-nr="${esc(x.nr)}">${esc(this.t('q_einspielen'))}</button>` : ''}</td></tr>
 ${details ? `<tr class="vdetail" data-vgldetail="${esc(x.nr)}" ${offen ? '' : 'hidden'}><td colspan="7"><div class="vgl">${fair ? this._vergleichFair(x, fair, vg || b.alt !== undefined) : ''}${this._vergleich(x)}</div></td></tr>` : ''}`;
     }).join('');
     return `<div class="tabelle-scroll"><table class="versionen"><tr><th>${esc(this.t('q_version'))}</th><th>${esc(this.t('q_erkannt_ruhig'))}</th><th title="${esc(this.t('q_alltag_t'))}">${esc(this.t('q_alltag_k'))}</th><th title="${esc(this.t('q_schwer_t'))}">${esc(this.t('q_schwer_k'))}</th><th>${esc(this.t('q_fehl'))}</th><th>${esc(this.t('q_stand'))}</th><th></th></tr>${zeilen}</table></div>`;
@@ -3241,6 +3272,7 @@ ${this._abschnitt('trainer', 'mdi:school-outline', 'es_trainer', '', `<p class="
 <h3>${esc(this.t('ei_titel'))}</h3>${this._einrichten(basis)}
 <table><tr><td>${esc(this.t('es_adresse'))}</td><td><code>${esc(basis)}</code></td></tr><tr><td>${esc(this.t('es_schluessel'))}</td><td><div class="schluessel"><code>${this._zeigeSchl ? esc(tr.schluessel) : '••••••••••••'}</code><button class="k leise" data-a="schluessel">${esc(this.t(this._zeigeSchl ? 'es_verbergen' : 'es_zeigen'))}</button><button class="k leise" data-a="schluessel_neu">${esc(this.t('es_neu_schluessel'))}</button></div></td></tr></table>`, `<span class="klein"><span class="punkt ${tr.online ? 'an' : ''}"></span>${esc(this._trainerStatus())}</span>`)}
 ${this._sendenKarte(tr, basis)}
+${this._partnerKarte(tr)}
 ${this._abschnitt('ablage', 'mdi:folder-outline', 'es_ablage', 'es_ablage_kurz', `<p class="klein" style="line-height:1.6">${this.t('es_ablage_text', { a: esc(d.ablage) })}</p>`)}
 <div class="klein">${esc(this.t('es_info', { v: d.version_integration, a: d.ablage }))}</div>`;
   }
@@ -3287,6 +3319,65 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
 <p class="klein" style="line-height:1.6">${esc(this.t('es_senden_hinweis'))}</p>`);
   }
 
+  // link to another home: this studio collects and forwards (the parents' small NAS), or it receives and trains
+  _partnerKarte(tr) {
+    const p = this._daten.partner || {}, e = { ...p, ...(this._pEntwurf || {}) };
+    const fehler = p.fehler || p.modell_fehler;
+    const pille = !p.aktiv ? '' : fehler ? `<span class="pille rot">${esc(this.t('pa_pille_fehler'))}</span>` : `<span class="pille gruen">${esc(this.t('pa_pille_an'))}</span>`;
+    const schalter = (k, text) => `<label class="schalter"><input type="checkbox" data-pschalter="${k}" ${e[k] ? 'checked' : ''}><i></i><span>${esc(text)}</span></label>`;
+    const modelle = (p.modelle || []).map((m) => `${esc(m.wort)}: ${m.nr != null ? esc(this.t('pa_modell_nr', { n: m.nr, z: m.zeit ? this._zeit(m.zeit) : '–' })) : esc(this.t('pa_modell_keins'))}`).join('<br>');
+    const stand = p.aktiv ? `<div class="pa-stand"><span>${esc(this.t('pa_gesendet'))}</span><span>${esc(String(p.gesendet || 0))}${p.zuletzt ? ' · ' + esc(this.t('pa_zuletzt', { z: this._zeit(p.zuletzt) })) : ''}</span>
+<span>${esc(this.t('pa_offen'))}</span><span>${esc(String(p.offen || 0))}</span>
+<span>${esc(this.t('pa_modelle'))}</span><span>${modelle || '–'}${p.modell_geprueft ? `<br><span class="klein">${esc(this.t('pa_geprueft', { z: this._zeit(p.modell_geprueft) }))}</span>` : ''}</span></div>
+${fehler ? `<div class="hinweis">${esc(this._paFehler(fehler))}</div>` : ''}` : '';
+    const sendenInhalt = `<p class="klein" style="line-height:1.6">${esc(this.t('pa_senden_text'))}</p>
+<label class="feld">${esc(this.t('pa_adresse'))}</label><input type="url" data-pfeld="adresse" value="${esc(e.adresse || '')}" placeholder="https://….ui.nabu.casa" autocomplete="off" spellcheck="false">
+<label class="feld">${esc(this.t('pa_schluessel'))}</label><input type="password" data-pfeld="schluessel" value="${esc((this._pEntwurf || {}).schluessel || '')}" placeholder="${esc(p.schluessel_gesetzt ? this.t('pa_schluessel_gesetzt') : this.t('pa_schluessel_hilfe'))}" autocomplete="new-password">
+<label class="feld">${esc(this.t('pa_heim'))}</label><input type="text" data-pfeld="heim" maxlength="40" value="${esc(e.heim || '')}" placeholder="${esc(this.t('pa_heim_hilfe'))}">
+<div style="margin-top:12px;display:grid;gap:8px">${schalter('loeschen', this.t('pa_loeschen'))}${schalter('neustart', this.t('pa_neustart'))}</div>
+${stand}
+<div class="knoepfe" style="margin-top:12px"><button class="k haupt" data-a="partner_speichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>${esc(this.t(p.aktiv ? 'pa_speichern' : 'pa_verbinden'))}</button>${p.aktiv ? `<button class="k" data-a="partner_testen"><ha-icon icon="mdi:lan-check"></ha-icon>${esc(this.t('pa_testen'))}</button><button class="k" data-a="partner_jetzt"><ha-icon icon="mdi:sync"></ha-icon>${esc(this.t('pa_jetzt'))}</button><button class="k leise" data-a="partner_trennen"><ha-icon icon="mdi:link-off"></ha-icon>${esc(this.t('pa_trennen'))}</button>` : ''}</div>`;
+    // a satellite shows its link; every other studio shows first how to be the main studio, and the way to become a
+    // satellite folded away below it
+    const senden = p.aktiv ? `<div class="pa-teil"><h3>${esc(this.t('pa_senden_titel'))}</h3>${sendenInhalt}</div>`
+      : `<details class="pa-teil pa-mehr" ${this._pEntwurf ? 'open' : ''}><summary><ha-icon icon="mdi:home-export-outline"></ha-icon>${esc(this.t('pa_zweit_werden'))}</summary>${sendenInhalt}</details>`;
+    const adresse = p.extern ? p.extern.replace(/\/+$/, '') + '/api/wake_word_studio' : '';
+    const heime = (p.heime || []).map((h) => `<div class="zeile weit">${this._heimMarke(h.name)}<span class="klein">${esc(this.t('pa_heim_stand', { n: h.anzahl || 0, z: h.zuletzt ? this._zeit(h.zuletzt) : '–' }))}</span></div>`).join('');
+    const empfang = p.aktiv ? '' : `<div class="pa-teil"><h3>${esc(this.t('pa_empfang_titel'))}</h3><p class="klein" style="line-height:1.6">${esc(this.t('pa_empfang_text'))}</p>
+${adresse ? `<table><tr><td>${esc(this.t('pa_adresse'))}</td><td><div class="schluessel"><code>${esc(adresse)}</code><button class="k leise" data-a="kopieren" data-text="${esc(adresse)}">${esc(this.t('es_kopieren'))}</button></div></td></tr><tr><td>${esc(this.t('pa_schluessel'))}</td><td><div class="schluessel"><code>${this._zeigeSchl ? esc(tr.schluessel) : '••••••••••••'}</code><button class="k leise" data-a="kopieren" data-schl="1">${esc(this.t('es_kopieren'))}</button></div></td></tr></table>` : `<div class="hinweis">${esc(this.t('pa_kein_extern'))}</div>`}
+${heime ? `<h3 style="margin:14px 0 6px">${esc(this.t('pa_heime'))}</h3>${heime}` : `<p class="klein">${esc(this.t('pa_heime_leer'))}</p>`}</div>`;
+    return this._abschnitt('partner', 'mdi:home-switch-outline', 'pa_titel', p.aktiv ? '' : 'pa_kurz', p.aktiv ? senden : empfang + senden, pille || ((p.heime || []).length ? `<span class="pille gruen">${esc(this.t('pa_pille_haupt'))}</span>` : ''));
+  }
+
+  _paTestText(r) {
+    const w = (r.woerter || []).map((x) => x.fehler === 'kein_wort_im_ziel' ? this.t('pa_test_wort_fehlt', { w: x.wort }) : x.nr != null ? this.t('pa_test_wort', { w: x.wort, n: x.nr }) : this.t('pa_test_wort_ohne', { w: x.wort })).join(' · ');
+    return this.t('pa_test_ok') + (w ? ' ' + w : '');
+  }
+
+  // where a recording comes from (main studio "here", or the home of a satellite studio): one colour per home
+  _heimFarbe(h) { if (!h || h === '_hier') return 'var(--primary-color)'; let n = 0; for (const c of String(h)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return HEIM_FARBEN[n % HEIM_FARBEN.length]; }
+  _heimName(h) { return !h || h === '_hier' ? this.t('heim_hier') : h; }
+  _heimMarke(h) { return `<span class="e-chip e-heim" style="--hc:${this._heimFarbe(h)}"><ha-icon icon="${h && h !== '_hier' ? 'mdi:home-export-outline' : 'mdi:home-outline'}"></ha-icon>${esc(this._heimName(h))}</span>`; }
+  _heimChips(heime) {
+    const f = this._filter, namen = Object.keys(heime || {}).sort((a, b) => (a === '_hier' ? -1 : b === '_hier' ? 1 : a.localeCompare(b)));
+    if (!namen.length && !f.heim) return '';
+    const summe = Object.values(heime || {}).reduce((x, n) => x + n, 0);
+    return `<div class="zeile v-entscheid v-arten heim-chips"><button class="chip ${!f.heim ? 'an' : ''}" data-heim=""><ha-icon icon="mdi:home-group" style="--mdc-icon-size:16px"></ha-icon>${esc(this.t('heim_alle', { n: summe }))}</button>${namen.map((h) => `<button class="chip heim-chip ${f.heim === h ? 'an' : ''}" data-heim="${esc(h)}" style="--hc:${this._heimFarbe(h)}"><i></i>${esc(this._heimName(h))} (${esc(heime[h])})</button>`).join('')}</div>`;
+  }
+
+  // per home: recordings, answers, waiting. Only shown once a satellite studio sends here
+  _herkunft(s) {
+    const heime = s.heime || {}, namen = Object.keys(heime).sort((a, b) => (a === '_hier' ? -1 : b === '_hier' ? 1 : a.localeCompare(b)));
+    if (!namen.length) return '';
+    const gesamt = Math.max(1, namen.reduce((x, h) => x + heime[h].bewertet, 0));
+    const balken = namen.map((h) => `<i style="width:${(100 * heime[h].bewertet / gesamt).toFixed(1)}%;background:${this._heimFarbe(h)}" title="${esc(this._heimName(h))}"></i>`).join('');
+    const zeilen = namen.map((h) => { const x = heime[h]; return `<tr><td>${this._heimMarke(h)}</td><td>${esc(x.aufnahmen)}</td><td>${esc(x.bewertet)}</td><td>${esc(x.wort)}</td><td>${esc(x.kein_wort)}</td><td>${x.offen ? `<button class="chip" data-heim="${esc(h)}" data-reiter="pruefen">${esc(x.offen)}</button>` : '0'}</td></tr>`; }).join('');
+    return `<ha-card><h2>${esc(this.t('heim_titel'))}</h2><p class="klein" style="line-height:1.5">${esc(this.t('heim_text'))}</p><div class="heim-balken">${balken}</div>
+<div class="tabelle-scroll"><table><tr><th></th><th>${esc(this.t('heim_aufnahmen'))}</th><th>${esc(this.t('heim_bewertet'))}</th><th>${esc(this.t('u_wort'))}</th><th>${esc(this.t('u_kein_wort'))}</th><th>${esc(this.t('heim_offen'))}</th></tr>${zeilen}</table></div></ha-card>`;
+  }
+
+  _paFehler(code) { const s = this.t('pa_f_' + code); return s === 'pa_f_' + code ? this.t('pa_f_sonst', { f: code }) : s; }
+
   async _kopieren(text) {
     try { await navigator.clipboard.writeText(text); }
     catch (e) {
@@ -3298,9 +3389,10 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
 
   // ---------- Ereignisse ----------
   async _klick(e) {
-    const t = e.target.closest('[data-zzeit],[data-zversion],[data-auch],[data-moment],[data-reiter],[data-a],[data-spielen],[data-urteil],[data-echo],[data-verlauf],[data-seite],[data-recmodus],[data-takespielen],[data-takeweg],[data-farbe],[data-zelle],[data-tbecho],[data-schnitt],[data-sa],[data-logfilter],[data-umzug],[data-ziel],[data-zurueck],[data-vgl],[data-raum],[data-vurteil],[data-vsort],[data-vtyp],[data-vperson],[data-vnichts]');
+    const t = e.target.closest('[data-heim],[data-zzeit],[data-zversion],[data-auch],[data-moment],[data-reiter],[data-a],[data-spielen],[data-urteil],[data-echo],[data-verlauf],[data-seite],[data-recmodus],[data-takespielen],[data-takeweg],[data-farbe],[data-zelle],[data-tbecho],[data-schnitt],[data-sa],[data-logfilter],[data-umzug],[data-ziel],[data-zurueck],[data-vgl],[data-raum],[data-vurteil],[data-vsort],[data-vtyp],[data-vperson],[data-vnichts]');
     if (!t) return;
     if (t.dataset.raum) { this._raumAktion(t.dataset.raum, t.dataset.knoten); return; }
+    if (t.dataset.heim !== undefined) { this._filter.heim = t.dataset.heim; this._filter.echo = ''; this._filter.seite = 0; this._aktiv = 0; if (t.dataset.reiter) this._gehe(t.dataset.reiter, this._wortId); else this._laden(); return; }
     if (t.dataset.reiter) { if (t.dataset.reiter === 'neu') this._entwurf = null; this._gehe(t.dataset.reiter, t.dataset.wort); return; }
     if (t.dataset.spielen) { const zeile = t.closest('.eintrag'); if (zeile) { const alle = [...this.shadowRoot.querySelectorAll('.eintrag:not(.weg)')]; this._aktiv = Math.max(0, alle.indexOf(zeile)); this._markieren(false); } this._spielen(t.dataset.spielen); return; }
     if (t.dataset.urteil) { this._urteilen(t.dataset.id, t.dataset.urteil); return; }
@@ -3350,7 +3442,7 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
         // unusable recordings are deleted from disk, so always ask first; only unanswered ones, never your own answers
         if (confirm(this.t('v_nichts_frage', { n: Number(t.dataset.n) || 0 }))) {
           t.disabled = true;
-          const r = await this._api('POST', 'aktion', { aktion: 'nichts_verwerfen', wort: this._wortId, ...(this._reiter === 'verlauf' ? { filter: this._filter.verlauf, typ: this._filter.typ, person: this._filter.person } : { filter: 'offen' }), echo: this._filter.echo });
+          const r = await this._api('POST', 'aktion', { aktion: 'nichts_verwerfen', wort: this._wortId, ...(this._reiter === 'verlauf' ? { filter: this._filter.verlauf, typ: this._filter.typ, person: this._filter.person } : { filter: 'offen' }), echo: this._filter.echo, heim: this._filter.heim });
           this._meldung(this.t('v_nichts_fertig', { n: (r && r.n) || 0 })); this._laden();
         }
       }
@@ -3392,6 +3484,28 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
       } else if (a === 'ha_neustart') {
         if (confirm(this.t('vh_ha_frage'))) { t.disabled = true; await this._hass.callService('homeassistant', 'restart', {}); }
       } else if (a === 'schluessel') { this._zeigeSchl = !this._zeigeSchl; this._zeichnen(); }
+      else if (a === 'partner_speichern') {
+        const p = this._daten.partner || {}, e = { adresse: p.adresse || '', heim: p.heim || '', loeschen: p.loeschen !== false, neustart: p.neustart !== false, schluessel: '', ...(this._pEntwurf || {}) };
+        e.adresse = String(e.adresse).trim(); e.heim = String(e.heim).trim(); e.schluessel = String(e.schluessel).trim();
+        if (!e.adresse || !e.heim || (!e.schluessel && !p.schluessel_gesetzt)) { this._meldung(this.t('pa_fehlt')); return; }
+        if (!/^https?:\/\/[^\s/?#]+/.test(e.adresse)) { this._meldung(this.t('pa_adresse_falsch')); return; }
+        t.disabled = true;
+        await this._api('POST', 'aktion', { aktion: 'partner', partner: e });
+        this._pEntwurf = null; this._meldung(this.t('pa_gespeichert'));
+        const r = await this._api('POST', 'aktion', { aktion: 'partner_testen' });
+        this._meldung(r.ok ? this._paTestText(r) : this._paFehler(r.fehler));
+        this._laden();
+      } else if (a === 'partner_testen') {
+        t.disabled = true;
+        const r = await this._api('POST', 'aktion', { aktion: 'partner_testen' });
+        this._meldung(r.ok ? this._paTestText(r) : this._paFehler(r.fehler)); t.disabled = false;
+      } else if (a === 'partner_jetzt') {
+        t.disabled = true;
+        const r = await this._api('POST', 'aktion', { aktion: 'partner_jetzt' });
+        this._meldung(r.fehler ? this._paFehler(r.fehler) : this.t('pa_jetzt_ok', { n: r.offen })); this._laden();
+      } else if (a === 'partner_trennen') {
+        if (confirm(this.t('pa_trennen_frage'))) { await this._api('POST', 'aktion', { aktion: 'partner', partner: { adresse: '', heim: '' } }); this._pEntwurf = null; this._meldung(this.t('pa_getrennt')); this._laden(); }
+      }
       else if (a === 'schluessel_neu') { if (confirm(this.t('es_neu_frage'))) { await this._api('POST', 'aktion', { aktion: 'schluessel_neu' }); this._zeigeSchl = true; this._laden(); } }
       else if (a === 'log_kopieren') { const w = this._daten.wort, l = (w && w.live) || {}; await this._kopieren((l.protokoll || []).map(([z, art, text]) => `${new Date(z * 1000).toLocaleString()} [${art}] ${text}`).join('\n')); }
       else if (a === 'ort') { this._ort = t.dataset.ort; this._zeichnen(); }
@@ -3452,6 +3566,7 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
 
   _eingabe(e) {
     const t = e.target;
+    if (t.dataset.pfeld) { this._pEntwurf = { ...(this._pEntwurf || {}), [t.dataset.pfeld]: t.value }; return; }
     if (t.dataset.feld && this._entwurf && t.tagName === 'INPUT') {
       this._entwurf[t.dataset.feld] = t.value; this._entwurf._geaendert = true;
       if (t.dataset.feld === 'wort' && !this._entwurf.id) { const an = this.shadowRoot.querySelector('input[data-feld="anzeige"]'); if (an) an.placeholder = this.t('w_anzeige_hilfe', { w: t.value || '…' }); }
@@ -3477,6 +3592,7 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
       if (t.value) g[t.dataset.platz] = t.value; else delete g[t.dataset.platz];
       this._entwurf.geraete = g; this._entwurf._geaendert = true; this._neuStand(); return;
     }
+    if (t.dataset.pschalter) { this._pEntwurf = { ...(this._pEntwurf || {}), [t.dataset.pschalter]: t.checked }; return; }
     if (t.dataset.gschalter) {
       // "Keep wake clips" off deletes the clips on the device, so that one asks first
       if (!t.checked && t.dataset.warn && !confirm(this.t('es_behalten_aus_frage'))) { t.checked = true; return; }
