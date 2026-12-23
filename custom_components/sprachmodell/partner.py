@@ -10,6 +10,9 @@ trains. It keeps collecting the recordings of its own devices as usual and
   a new one out to its own devices. Home Assistant reads new models when it starts, so it restarts at the studio's
   night time if a new version waits (can be switched off).
 
+Which word belongs to which is decided per word: by itself to the word of the same name there, to a word you
+chose, or not at all. A word without a counterpart stays here: nothing of it is sent, no version is taken.
+
 Nothing is sent without a home name, an address and the key. A recording stays queued while the main studio
 cannot be reached and is sent later; once the main studio confirmed it, it is deleted here (can be switched off),
 so a small disk does not fill up.
@@ -50,6 +53,7 @@ STANDARD_PARTNER: dict[str, Any] = {
     "heim": "",
     "loeschen": True,  # delete a recording here once the main studio has it
     "neustart": True,  # restart Home Assistant at night when a new version from the main studio waits
+    "woerter": {},  # word id here -> model id of the word there; "" = not linked; missing = same name
 }
 
 
@@ -97,7 +101,49 @@ class Partner:
 
     def offen(self) -> int:
         """Device recordings not yet sent."""
-        return sum(len(self._offene(w)) for w in self.z.woerter.values())
+        return sum(len(self._offene(w)) for w in self.z.woerter.values() if self.verknuepft(w))
+
+    # --- which word belongs to which --------------------------------------
+
+    def _gewaehlt(self, wort: Wort) -> str | None:
+        """The word of the main studio chosen by hand: its model id, "" for not linked, None for by itself."""
+        wahl = self.cfg["woerter"].get(wort.id)
+        return wahl if isinstance(wahl, str) else None
+
+    def _gleiches(self, wort: Wort) -> str | None:
+        """The main studio's word of the same name (same order as Zentrale.wort_nach_namen there)."""
+        namen = [wort.modell_id.strip().lower(), wort.wort.strip().lower()]
+        for feld in ("modell_id", "wort", "anzeige"):
+            for name in namen:
+                for z in self.stand.get("ziele") or []:
+                    if str(z.get(feld) or "").strip().lower() == name:
+                        return str(z["modell_id"])
+        return None
+
+    def verknuepft(self, wort: Wort) -> bool:
+        """Does this word have a counterpart? As long as the main studio's words are not known, it is asked."""
+        wahl = self._gewaehlt(wort)
+        if wahl is not None:
+            return bool(wahl)
+        return self.stand.get("ziele") is None or self._gleiches(wort) is not None
+
+    async def _ziele_holen(self) -> None:
+        """The words of the main studio, for the choice in the panel. An older main studio does not tell them."""
+        async with async_get_clientsession(self.hass).get(
+            basis(self.cfg["adresse"]) + "/api/words", params={"home": self.cfg["heim"]}, headers=self._kopf(),
+            timeout=WARTEN,
+        ) as antwort:
+            try:
+                inhalt = await antwort.json(content_type=None)
+            except ValueError:
+                inhalt = None
+            if antwort.status == 200 and isinstance(inhalt, dict) and isinstance(inhalt.get("words"), list):
+                self.stand["ziele"] = [
+                    {k: str(w.get(k) or "")[:80] for k in ("modell_id", "wort", "anzeige")}
+                    for w in inhalt["words"][:200] if isinstance(w, dict) and w.get("modell_id")
+                ]
+            elif antwort.status == 404:
+                self.stand.pop("ziele", None)
 
     @staticmethod
     def _offene(wort: Wort) -> list[dict[str, Any]]:
@@ -121,8 +167,13 @@ class Partner:
             "offen": self.offen() if self.aktiv else 0,
             "fehler": self.fehler,
             "modell_fehler": self.modell_fehler,
-            "modelle": [{"wort": w.wort, **((self.stand.get("modelle") or {}).get(w.id) or {})}
+            "modelle": [{"id": w.id, "wort": w.wort, "gleiches": self._gleiches(w), "verknuepft": self.verknuepft(w),
+                         "haupt": self._haupt_nr(w, w.speicher.daten.get("aktiv")) if self.verknuepft(w) else None,
+                         "wartet": w.id in self.z.daten.get("nach_neustart", []),
+                         **((self.stand.get("modelle") or {}).get(w.id) or {})}
                         for w in self.z.woerter.values()],
+            "woerter": c["woerter"],
+            "ziele": self.stand.get("ziele"),
             **{k: self.stand.get(k) for k in ("gesendet", "zuletzt", "modell_geprueft")},
         }
 
@@ -137,8 +188,14 @@ class Partner:
             raise ValueError("partner_selbst")
         if not cfg["adresse"]:
             cfg = dict(STANDARD_PARTNER)
-        if cfg["adresse"] != alt["adresse"]:
-            self.stand.pop("modell_geprueft", None)
+        if basis(cfg["adresse"]) != basis(alt["adresse"]):
+            # another main studio has other words
+            cfg["woerter"] = {}
+            for k in ("modell_geprueft", "ziele", "modelle"):
+                self.stand.pop(k, None)
+        for wid in {*alt["woerter"], *cfg["woerter"]}:
+            if alt["woerter"].get(wid) != cfg["woerter"].get(wid):
+                (self.stand.get("modelle") or {}).pop(wid, None)
         self.z.daten["partner"] = cfg
         self.fehler = self.modell_fehler = None
         await self.hass.async_add_executor_job(self.z.speichern)
@@ -162,8 +219,12 @@ class Partner:
                                    timeout=WARTEN) as antwort:
                 if antwort.status != 200:
                     return {"ok": False, "fehler": self._code(antwort.status)}
+            await self._ziele_holen()
             woerter = []
-            for wort in self.z.woerter.values():
+            for wort in list(self.z.woerter.values()):
+                if not self.verknuepft(wort):
+                    woerter.append({"wort": wort.wort, "nr": None, "fehler": "nicht_verknuepft"})
+                    continue
                 info, fehler = await self._modell_info(wort)
                 woerter.append({"wort": wort.wort, "nr": (info or {}).get("nr"), "fehler": fehler})
         except (ClientError, TimeoutError):
@@ -180,6 +241,8 @@ class Partner:
             gesendet = 0
             problem: str | None = None
             for wort in list(self.z.woerter.values()):
+                if not self.verknuepft(wort):
+                    continue
                 rest = JE_TAKT - gesendet
                 if rest <= 0:
                     break
@@ -215,11 +278,11 @@ class Partner:
             wav = await self.hass.async_add_executor_job(_lesen, pfad)
         except OSError:
             return NIE  # the file is gone
-        c = self.cfg
+        c, ziel = self.cfg, self._gewaehlt(wort)
         meta = {
             "name": a["id"], "device": a.get("knoten") or a.get("echo") or "?", "device_name": a.get("echo"),
             "kind": a.get("art"), "at": a.get("zeit"), "score": a.get("score"), "cutoff": a.get("cutoff"),
-            "slot": a.get("slot"), "model": wort.modell_id, "word": wort.wort, "home": c["heim"],
+            "slot": a.get("slot"), "model": ziel or wort.modell_id, "word": ziel or wort.wort, "home": c["heim"],
             "version": self._haupt_version(wort, a.get("zeit")),
         }
         if a.get("urteil") in (WORT, KEIN_WORT) and not a.get("auto"):
@@ -250,8 +313,11 @@ class Partner:
 
     def _haupt_version(self, wort: Wort, zeit: str | None) -> int | None:
         """The main studio's number of the version this studio's devices had when a recording was made."""
+        return self._haupt_nr(wort, wort.speicher.version_zur_zeit(zeit))
+
+    def _haupt_nr(self, wort: Wort, nr: int | None) -> int | None:
+        """The main studio's number of a version here (every studio counts its own versions)."""
         sp = wort.speicher
-        nr = sp.version_zur_zeit(zeit)
         version = (sp.version(nr) if nr else None) or {}
         haupt = (version.get("bericht") or {}).get("partner_nr")
         if haupt is None:  # the model was already here before the link, and is the same file as there
@@ -276,7 +342,8 @@ class Partner:
     # --- new versions from the main studio ----------------------------------
 
     def _frage(self, wort: Wort) -> dict[str, str]:
-        return {"word": wort.modell_id, "alt": wort.wort, "home": self.cfg["heim"]}
+        ziel = self._gewaehlt(wort)
+        return {"word": ziel or wort.modell_id, "alt": ziel or wort.wort, "from": wort.wort, "home": self.cfg["heim"]}
 
     async def _modell_info(self, wort: Wort) -> tuple[dict[str, Any] | None, str | None]:
         async with async_get_clientsession(self.hass).get(
@@ -300,7 +367,14 @@ class Partner:
         neu: list[str] = []
         async with self._modelle:
             self.modell_fehler = None
+            try:
+                await self._ziele_holen()
+            except (ClientError, TimeoutError):
+                self.modell_fehler = "nicht_erreichbar"
+                return []
             for wort in list(self.z.woerter.values()):
+                if not self.verknuepft(wort):
+                    continue
                 try:
                     if await self._ein_modell(wort):
                         neu.append(wort.wort)

@@ -10,7 +10,7 @@ const TEXTE_DA = import(`./sprachmodell-texte.js${new URL(import.meta.url).searc
   .then((m) => { TEXTE = m.TEXTE; SPRACHNAMEN = m.SPRACHNAMEN; })
   .catch((e) => console.error('Wake Word Studio: texts could not be loaded', e));
 
-const VERSION = '1.0.56';
+const VERSION = '1.0.57';
 const KURVE_VERSIONEN = 12; // how many of the newest versions the curve shows
 const REPO = 'https://github.com/Wadim-dev/WakeWordStudio_ha';
 const BILD = 'ghcr.io/wadim-dev/wake-word-studio-trainer:latest';
@@ -194,6 +194,8 @@ table.versionen tr.vdetail>td{padding:0 0 12px;background:transparent}
 select,input[type=time],input[type=text],input[type=number],input[type=password],input[type=url]{font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);box-sizing:border-box}
 input[type=text],input[type=password],input[type=url]{width:100%;max-width:440px}
 .pa-mehr summary{cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:500;color:var(--primary-color);padding:4px 0;list-style:none}.pa-mehr summary::-webkit-details-marker{display:none}.pa-mehr summary ha-icon{--mdc-icon-size:18px}.pa-mehr[open] summary{margin-bottom:8px}
+.pa-woerter{display:grid;gap:8px;margin:8px 0 12px}.pa-wort{display:grid;grid-template-columns:minmax(80px,auto) auto minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;padding:8px 12px;border:1px solid var(--divider-color);border-radius:12px}.pa-wort select{width:100%;min-width:0}.pa-wort b{overflow-wrap:anywhere}.pa-wort ha-icon{--mdc-icon-size:18px;color:var(--success-color,#43a047)}.pa-wort.aus ha-icon{color:var(--secondary-text-color)}@media(max-width:600px){.pa-wort{grid-template-columns:auto minmax(0,1fr)}.pa-wort select,.pa-wort .klein{grid-column:1/-1}}
+.pa-links{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.pa-links ha-icon{--mdc-icon-size:14px;margin:0 4px}
 .pa-teil{padding:12px 0;border-top:1px solid var(--divider-color)}.pa-teil:first-child{border-top:0;padding-top:0}.pa-teil h3{margin:0 0 6px}
 .pa-stand{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:10px 0}.pa-stand span:nth-child(odd){color:var(--secondary-text-color)}
 input[type=number]{width:96px}
@@ -1063,7 +1065,7 @@ ${nachts ? `<div class="klein" style="margin-top:8px"><ha-icon icon="mdi:weather
     const status = t.phase === 'fehler' ? `<span class="mini rot-f">${esc(this.t('p_fehler'))}</span>` : t.phase === 'wartet' || w.in_reihe ? `<span class="mini">${esc(this.t('h_in_reihe'))}</span>` : '';
     return `<ha-card class="kachel wortkarte ${laeuft ? 'laeuft' : ''}" style="--wf:${f}" data-reiter="${laeuft ? 'training' : w.offen ? 'pruefen' : 'uebersicht'}" data-wort="${esc(w.id)}">
 <div class="wk-kopf"><div style="min-width:0"><div class="klein">${esc(SPRACHNAMEN[this._spr][w.sprache] || this._sprachname(w.sprache))} · ${esc(n === 1 ? this.t('z_geraet') : n ? this.t('z_geraete', { n }) : this.t('z_kein_geraet'))}</div><div class="name">${esc(w.wort)}</div>
-<div class="zeile" style="gap:6px"><span class="mini">${esc(w.aktiv ? 'v' + w.aktiv : this.t('z_keine_version'))}</span>${w.offen ? `<span class="mini gelb-f">${esc(this.t('h_offen_kurz', { n: w.offen }))}</span>` : ''}${status}</div></div>${this._quoteRing(w.trefferquote, f)}</div>
+<div class="zeile" style="gap:6px"><span class="mini">${esc(w.aktiv ? 'v' + ((this._paWort(w.id) || {}).haupt ?? w.aktiv) : this.t('z_keine_version'))}</span>${w.offen ? `<span class="mini gelb-f">${esc(this.t('h_offen_kurz', { n: w.offen }))}</span>` : ''}${status}</div></div>${this._quoteRing(w.trefferquote, f)}</div>
 ${unten}</ha-card>`;
   }
 
@@ -1280,16 +1282,16 @@ ${this._neustartKnopf(t)}</div>
   // ---------- Übersicht eines Worts ----------
   _uebersicht() {
     const d = this._daten, w = d.wort, s = w.statistik, t = w.training, v = w.versionen.find((x) => x.nr === w.aktiv), b = (v && v.bericht && v.bericht.neu) || {};
-    const e = w.einstellungen, laeuft = LAEUFT.includes(t.phase);
+    const e = w.einstellungen, laeuft = LAEUFT.includes(t.phase), pa = this._paWort(w.id);
     const namen = Object.fromEntries(d.geraete.map((g) => [g.knoten, g.name]));
     const geraete = Object.entries(e.geraete || {}).map(([k, p]) => (namen[k] || k) + ' · ' + this.t('w_platz', { n: p }));
     return `
 <div class="stat-raster">
 ${this._stat({ icon: 'mdi:playlist-check', titel: this.t('ue_warten'), wert: String(s.offen), ton: s.offen ? 'gelb' : 'gruen', reiter: 'pruefen', n: 0,
     unter: esc(s.offen ? this.t('ue_aelteste', { z: this._zeit(s.aeltestes_offen) }) : this.t('ue_alles')) })}
-${this._stat({ icon: 'mdi:bullseye-arrow', titel: this.t('ue_aktiv'), wert: v ? 'v' + v.nr : '–', ring: b.trefferquote != null ? b.trefferquote : null, reiter: 'qualitaet', n: 1,
-    unter: esc(b.trefferquote != null ? this.t('z_erkennt', { q: this._pct(b.trefferquote) }) + ' · ' + this.t('z_fehl', { n: this._zahl(b.fehlausloeser_pro_stunde, 1) }) : v ? this.t('ue_eingespielt', { z: this._zeit(v.eingespielt) }) : this.t('q_keine')) })}
-${this._stat({ icon: laeuft ? 'mdi:auto-fix' : 'mdi:school-outline', titel: this.t('r_training'), wert: laeuft && t.prozent != null ? Math.round(t.prozent) + ' %' : this.t('p_' + t.phase), ring: laeuft && t.prozent != null ? t.prozent / 100 : null, ton: laeuft ? 'laeuft' : '', reiter: 'training', n: 2,
+${this._stat({ icon: 'mdi:bullseye-arrow', titel: this.t('ue_aktiv'), wert: v ? 'v' + (pa && pa.haupt != null ? pa.haupt : v.nr) : '–', ring: b.trefferquote != null ? b.trefferquote : null, reiter: 'qualitaet', n: 1,
+    unter: esc(v && pa && pa.haupt != null ? this.t('pa_ue_version', { n: v.nr }) + ' · ' + (pa.wartet ? this.t('pa_ue_wartet') : this.t('ue_eingespielt', { z: this._zeit(v.eingespielt) })) : b.trefferquote != null ? this.t('z_erkennt', { q: this._pct(b.trefferquote) }) + ' · ' + this.t('z_fehl', { n: this._zahl(b.fehlausloeser_pro_stunde, 1) }) : v ? this.t('ue_eingespielt', { z: this._zeit(v.eingespielt) }) : this.t('q_keine')) })}
+${pa && !laeuft ? this._stat({ icon: 'mdi:home-export-outline', titel: this.t('r_training'), wert: this.t('pa_ue_training'), reiter: 'training', n: 2, unter: esc(this.t('pa_ue_training_text')) }) : this._stat({ icon: laeuft ? 'mdi:auto-fix' : 'mdi:school-outline', titel: this.t('r_training'), wert: laeuft && t.prozent != null ? Math.round(t.prozent) + ' %' : this.t('p_' + t.phase), ring: laeuft && t.prozent != null ? t.prozent / 100 : null, ton: laeuft ? 'laeuft' : '', reiter: 'training', n: 2,
     unter: laeuft ? esc(this._schritt(t.schritt)) : `<span class="punkt ${d.trainer.online ? 'an' : ''}"></span>${esc(d.trainer.online ? this.t('t_trainer_an') : this.t('t_kein_trainer'))}${w.neu_seit_lauf > 0 ? ' · ' + esc(this.t('ue_neue_bew', { n: w.neu_seit_lauf })) : ''}` })}
 ${this._stat({ icon: 'mdi:speaker-wireless', titel: this.t('ue_geraete'), wert: String(geraete.length), reiter: this._admin ? 'wort' : 'geraete', n: 3, unter: esc(geraete.join(', ') || this.t('z_kein_geraet')) })}
 </div>
@@ -1298,19 +1300,22 @@ ${this._herkunft(s)}
 ${this._weg(w, v)}`;
   }
 
+  // satellite studio: what the link says about a word (null in every other studio, and for a word that stays here)
+  _paWort(id) { const p = this._daten.partner || {}; return (p.aktiv && (p.modelle || []).find((m) => m.id === id && m.verknuepft)) || null; }
+
   // the way of a wake word as four stations; the one that needs you now glows, the ones behind are done
   _weg(w, v) {
-    const d = this._daten, s = w.statistik, t = w.training, e = w.einstellungen, laeuft = LAEUFT.includes(t.phase);
+    const d = this._daten, s = w.statistik, t = w.training, e = w.einstellungen, laeuft = LAEUFT.includes(t.phase), pa = this._paWort(w.id);
     const n = Object.keys(e.geraete || {}).length;
-    const jetzt = s.offen ? 1 : (laeuft || t.phase === 'wartet') ? 2 : !v ? 2 : 3;
+    const jetzt = pa && !laeuft ? (v ? 3 : 2) : s.offen ? 1 : (laeuft || t.phase === 'wartet') ? 2 : !v ? 2 : 3;
     const stationen = [
       ['pruefen', 'mdi:microphone-message', 'ws_sammeln', this.t('ws_sammeln_wert', { n: s.aufnahmen })],
-      ['pruefen', 'mdi:playlist-check', 'ws_pruefen', s.offen ? this.t('ws_pruefen_offen', { n: s.offen }) : this.t('ws_pruefen_fertig')],
+      ['pruefen', 'mdi:playlist-check', 'ws_pruefen', pa ? this.t('h_pa_trainer') : s.offen ? this.t('ws_pruefen_offen', { n: s.offen }) : this.t('ws_pruefen_fertig')],
       ['training', 'mdi:auto-fix', 'ws_training', laeuft ? this.t('p_' + t.phase) + (t.prozent != null ? ` · ${Math.round(t.prozent)} %` : '')
-        : e.nachts ? this.t('ws_training_nachts', { u: String(d.einstellungen.uhrzeit).slice(0, 5) }) : this.t('ws_training_hand')],
-      ['qualitaet', 'mdi:speaker-wireless', 'ws_geraet', v ? this.t('ws_geraet_wert', { v: v.nr, n }) : this.t('ws_geraet_noch')],
+        : pa ? this.t('h_pa_trainer') : e.nachts ? this.t('ws_training_nachts', { u: String(d.einstellungen.uhrzeit).slice(0, 5) }) : this.t('ws_training_hand')],
+      ['qualitaet', 'mdi:speaker-wireless', 'ws_geraet', v ? pa && pa.wartet ? this.t('pa_ue_wartet') : this.t('ws_geraet_wert', { v: pa && pa.haupt != null ? pa.haupt : v.nr, n }) : this.t('ws_geraet_noch')],
     ];
-    const erklaerung = [this.t('ue_so_1'), esc(this.t('ue_so_2', { w: e.wort })), this.t('ue_so_3'),
+    const erklaerung = pa ? [this.t('ue_so_1'), esc(this.t('pa_ue_so_2')), esc(this.t('pa_ue_so_3'))] : [this.t('ue_so_1'), esc(this.t('ue_so_2', { w: e.wort })), this.t('ue_so_3'),
       esc(e.nachts ? this.t('ue_so_4n', { u: String(d.einstellungen.uhrzeit).slice(0, 5) }) : this.t('ue_so_4h')) + ' ' + esc(this.t('ue_so_4b')) + ' ' + esc(e.automatisch_einspielen ? this.t('ue_so_5a') : this.t('ue_so_5h'))];
     return `<ha-card><h2>${esc(this.t('ue_so'))}</h2><div class="weg ${laeuft ? 'laeuft' : ''}">${stationen.map(([reiter, icon, titel, wert], i) => `${i ? `<div class="weg-linie ${i <= jetzt ? 'durch' : ''}"><i></i></div>` : ''}<a class="weg-station ${i < jetzt ? 'erledigt' : i === jetzt ? 'jetzt' : ''}" data-reiter="${reiter}" style="--n:${i}">
 <span class="weg-punkt"><ha-icon icon="${i < jetzt ? 'mdi:check' : icon}"></ha-icon></span><b>${esc(this.t(titel))}</b><span class="klein">${esc(wert)}</span></a>`).join('')}</div>
@@ -3325,16 +3330,25 @@ ${geraete.length ? `<h3 style="margin:16px 0 8px">${esc(this.t('es_senden_geraet
     const fehler = p.fehler || p.modell_fehler;
     const pille = !p.aktiv ? '' : fehler ? `<span class="pille rot">${esc(this.t('pa_pille_fehler'))}</span>` : `<span class="pille gruen">${esc(this.t('pa_pille_an'))}</span>`;
     const schalter = (k, text) => `<label class="schalter"><input type="checkbox" data-pschalter="${k}" ${e[k] ? 'checked' : ''}><i></i><span>${esc(text)}</span></label>`;
-    const modelle = (p.modelle || []).map((m) => `${esc(m.wort)}: ${m.nr != null ? esc(this.t('pa_modell_nr', { n: m.nr, z: m.zeit ? this._zeit(m.zeit) : '–' })) : esc(this.t('pa_modell_keins'))}`).join('<br>');
+    // which word belongs to which: by itself (same name), chosen by hand, or not linked
+    const ziele = p.ziele || [], wahl = e.woerter || {};
+    const verknuepfung = !p.aktiv ? '' : `<h3 style="margin:16px 0 6px">${esc(this.t('pa_woerter'))}</h3><p class="klein" style="line-height:1.6">${esc(this.t(p.ziele ? 'pa_woerter_text' : 'pa_woerter_alt'))}</p>
+<div class="pa-woerter">${(p.modelle || []).map((m) => {
+    const w = wahl[m.id], gleich = ziele.find((z) => z.modell_id === m.gleiches), an = w !== undefined ? !!w : p.ziele ? !!m.gleiches : true;
+    const wahlen = [['auto', !p.ziele ? this.t('pa_auto') : gleich ? this.t('pa_auto_wort', { w: gleich.wort }) : this.t('pa_auto_keins')], ...ziele.map((z) => [z.modell_id, z.wort]), ...(w && !ziele.some((z) => z.modell_id === w) ? [[w, w]] : []), ['', this.t('pa_nicht')]];
+    const stand = !an ? this.t('pa_wort_bleibt') : m.nr != null ? this.t('pa_modell_nr', { n: m.nr, z: m.zeit ? this._zeit(m.zeit) : '–' }) : this.t('pa_modell_keins');
+    return `<div class="pa-wort ${an ? '' : 'aus'}"><b>${esc(m.wort)}</b><ha-icon icon="${an ? 'mdi:link-variant' : 'mdi:link-variant-off'}"></ha-icon><select data-pwort="${esc(m.id)}" aria-label="${esc(this.t('pa_wort_ziel', { w: m.wort }))}">${wahlen.map(([v, text]) => `<option value="${esc(v)}" ${(w === undefined ? 'auto' : w) === v ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select><span class="klein">${esc(stand)}</span></div>`;
+  }).join('')}</div>`;
     const stand = p.aktiv ? `<div class="pa-stand"><span>${esc(this.t('pa_gesendet'))}</span><span>${esc(String(p.gesendet || 0))}${p.zuletzt ? ' · ' + esc(this.t('pa_zuletzt', { z: this._zeit(p.zuletzt) })) : ''}</span>
 <span>${esc(this.t('pa_offen'))}</span><span>${esc(String(p.offen || 0))}</span>
-<span>${esc(this.t('pa_modelle'))}</span><span>${modelle || '–'}${p.modell_geprueft ? `<br><span class="klein">${esc(this.t('pa_geprueft', { z: this._zeit(p.modell_geprueft) }))}</span>` : ''}</span></div>
+${p.modell_geprueft ? `<span>${esc(this.t('pa_modelle'))}</span><span>${esc(this.t('pa_geprueft', { z: this._zeit(p.modell_geprueft) }))}</span>` : ''}</div>
 ${fehler ? `<div class="hinweis">${esc(this._paFehler(fehler))}</div>` : ''}` : '';
     const sendenInhalt = `<p class="klein" style="line-height:1.6">${esc(this.t('pa_senden_text'))}</p>
 <label class="feld">${esc(this.t('pa_adresse'))}</label><input type="url" data-pfeld="adresse" value="${esc(e.adresse || '')}" placeholder="https://….ui.nabu.casa" autocomplete="off" spellcheck="false">
 <label class="feld">${esc(this.t('pa_schluessel'))}</label><input type="password" data-pfeld="schluessel" value="${esc((this._pEntwurf || {}).schluessel || '')}" placeholder="${esc(p.schluessel_gesetzt ? this.t('pa_schluessel_gesetzt') : this.t('pa_schluessel_hilfe'))}" autocomplete="new-password">
 <label class="feld">${esc(this.t('pa_heim'))}</label><input type="text" data-pfeld="heim" maxlength="40" value="${esc(e.heim || '')}" placeholder="${esc(this.t('pa_heim_hilfe'))}">
 <div style="margin-top:12px;display:grid;gap:8px">${schalter('loeschen', this.t('pa_loeschen'))}${schalter('neustart', this.t('pa_neustart'))}</div>
+${verknuepfung}
 ${stand}
 <div class="knoepfe" style="margin-top:12px"><button class="k haupt" data-a="partner_speichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>${esc(this.t(p.aktiv ? 'pa_speichern' : 'pa_verbinden'))}</button>${p.aktiv ? `<button class="k" data-a="partner_testen"><ha-icon icon="mdi:lan-check"></ha-icon>${esc(this.t('pa_testen'))}</button><button class="k" data-a="partner_jetzt"><ha-icon icon="mdi:sync"></ha-icon>${esc(this.t('pa_jetzt'))}</button><button class="k leise" data-a="partner_trennen"><ha-icon icon="mdi:link-off"></ha-icon>${esc(this.t('pa_trennen'))}</button>` : ''}</div>`;
     // a satellite shows its link; every other studio shows first how to be the main studio, and the way to become a
@@ -3342,7 +3356,7 @@ ${stand}
     const senden = p.aktiv ? `<div class="pa-teil"><h3>${esc(this.t('pa_senden_titel'))}</h3>${sendenInhalt}</div>`
       : `<details class="pa-teil pa-mehr" ${this._pEntwurf ? 'open' : ''}><summary><ha-icon icon="mdi:home-export-outline"></ha-icon>${esc(this.t('pa_zweit_werden'))}</summary>${sendenInhalt}</details>`;
     const adresse = p.extern ? p.extern.replace(/\/+$/, '') + '/api/wake_word_studio' : '';
-    const heime = (p.heime || []).map((h) => `<div class="zeile weit">${this._heimMarke(h.name)}<span class="klein">${esc(this.t('pa_heim_stand', { n: h.anzahl || 0, z: h.zuletzt ? this._zeit(h.zuletzt) : '–' }))}</span></div>`).join('');
+    const heime = (p.heime || []).map((h) => `<div class="zeile weit">${this._heimMarke(h.name)}<span class="klein">${esc(this.t('pa_heim_stand', { n: h.anzahl || 0, z: h.zuletzt ? this._zeit(h.zuletzt) : '–' }))}</span></div>${Object.keys(h.woerter || {}).length ? `<div class="pa-links">${Object.entries(h.woerter).map(([von, hier]) => `<span class="e-chip" title="${esc(this.t('pa_link_titel', { v: von, h: h.name, w: hier }))}">${esc(von)}<ha-icon icon="mdi:arrow-right"></ha-icon>${esc(hier)}</span>`).join('')}</div>` : ''}`).join('');
     const empfang = p.aktiv ? '' : `<div class="pa-teil"><h3>${esc(this.t('pa_empfang_titel'))}</h3><p class="klein" style="line-height:1.6">${esc(this.t('pa_empfang_text'))}</p>
 ${adresse ? `<table><tr><td>${esc(this.t('pa_adresse'))}</td><td><div class="schluessel"><code>${esc(adresse)}</code><button class="k leise" data-a="kopieren" data-text="${esc(adresse)}">${esc(this.t('es_kopieren'))}</button></div></td></tr><tr><td>${esc(this.t('pa_schluessel'))}</td><td><div class="schluessel"><code>${this._zeigeSchl ? esc(tr.schluessel) : '••••••••••••'}</code><button class="k leise" data-a="kopieren" data-schl="1">${esc(this.t('es_kopieren'))}</button></div></td></tr></table>` : `<div class="hinweis">${esc(this.t('pa_kein_extern'))}</div>`}
 ${heime ? `<h3 style="margin:14px 0 6px">${esc(this.t('pa_heime'))}</h3>${heime}` : `<p class="klein">${esc(this.t('pa_heime_leer'))}</p>`}</div>`;
@@ -3350,7 +3364,7 @@ ${heime ? `<h3 style="margin:14px 0 6px">${esc(this.t('pa_heime'))}</h3>${heime}
   }
 
   _paTestText(r) {
-    const w = (r.woerter || []).map((x) => x.fehler === 'kein_wort_im_ziel' ? this.t('pa_test_wort_fehlt', { w: x.wort }) : x.nr != null ? this.t('pa_test_wort', { w: x.wort, n: x.nr }) : this.t('pa_test_wort_ohne', { w: x.wort })).join(' · ');
+    const w = (r.woerter || []).map((x) => x.fehler === 'nicht_verknuepft' ? this.t('pa_test_wort_aus', { w: x.wort }) : x.fehler === 'kein_wort_im_ziel' ? this.t('pa_test_wort_fehlt', { w: x.wort }) : x.nr != null ? this.t('pa_test_wort', { w: x.wort, n: x.nr }) : this.t('pa_test_wort_ohne', { w: x.wort })).join(' · ');
     return this.t('pa_test_ok') + (w ? ' ' + w : '');
   }
 
@@ -3485,7 +3499,7 @@ ${heime ? `<h3 style="margin:14px 0 6px">${esc(this.t('pa_heime'))}</h3>${heime}
         if (confirm(this.t('vh_ha_frage'))) { t.disabled = true; await this._hass.callService('homeassistant', 'restart', {}); }
       } else if (a === 'schluessel') { this._zeigeSchl = !this._zeigeSchl; this._zeichnen(); }
       else if (a === 'partner_speichern') {
-        const p = this._daten.partner || {}, e = { adresse: p.adresse || '', heim: p.heim || '', loeschen: p.loeschen !== false, neustart: p.neustart !== false, schluessel: '', ...(this._pEntwurf || {}) };
+        const p = this._daten.partner || {}, e = { adresse: p.adresse || '', heim: p.heim || '', loeschen: p.loeschen !== false, neustart: p.neustart !== false, schluessel: '', woerter: p.woerter || {}, ...(this._pEntwurf || {}) };
         e.adresse = String(e.adresse).trim(); e.heim = String(e.heim).trim(); e.schluessel = String(e.schluessel).trim();
         if (!e.adresse || !e.heim || (!e.schluessel && !p.schluessel_gesetzt)) { this._meldung(this.t('pa_fehlt')); return; }
         if (!/^https?:\/\/[^\s/?#]+/.test(e.adresse)) { this._meldung(this.t('pa_adresse_falsch')); return; }
@@ -3591,6 +3605,11 @@ ${heime ? `<h3 style="margin:14px 0 6px">${esc(this.t('pa_heime'))}</h3>${heime}
       const g = { ...(this._entwurf.geraete || {}) };
       if (t.value) g[t.dataset.platz] = t.value; else delete g[t.dataset.platz];
       this._entwurf.geraete = g; this._entwurf._geaendert = true; this._neuStand(); return;
+    }
+    if (t.dataset.pwort) {
+      const woerter = { ...((this._pEntwurf || {}).woerter || (this._daten.partner || {}).woerter || {}) };
+      if (t.value === 'auto') delete woerter[t.dataset.pwort]; else woerter[t.dataset.pwort] = t.value;
+      this._pEntwurf = { ...(this._pEntwurf || {}), woerter }; this._zeichnen(); return;
     }
     if (t.dataset.pschalter) { this._pEntwurf = { ...(this._pEntwurf || {}), [t.dataset.pschalter]: t.checked }; return; }
     if (t.dataset.gschalter) {

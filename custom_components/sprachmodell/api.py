@@ -915,8 +915,27 @@ class _ModellFuerHeim(_GeraetAnsicht):
                                    content_type="application/json")
         heim = _text(request.query.get("home"), 40)
         if heim:
-            z.heim_gesehen(heim, modell=True)
+            von = _text(request.query.get("from") or request.query.get("alt"), 80)
+            z.heim_gesehen(heim, modell=True, woerter={von: wort.wort} if von else None)
         return z, wort, int(nr), sha
+
+
+class ModellWoerter(_GeraetAnsicht):
+    """The words of this studio, for the choice in a linked studio (same key as devices)."""
+
+    url = "/api/sprachmodell/api/words"
+    extra_urls = ["/api/wake_word_studio/api/words"]  # noqa: RUF012 - as in HomeAssistantView
+    name = "api:sprachmodell:words"
+
+    async def get(self, request: web.Request) -> web.Response:
+        z = self._pruefen(request)
+        heim = _text(request.query.get("home"), 40)
+        if heim:
+            # it asks for the version of each linked word right after this: links that are gone disappear
+            z.heim_gesehen(heim, modell=True, woerter={})
+        return self.json({"ok": True, "words": [
+            {"modell_id": w.modell_id, "wort": w.wort, "anzeige": w.anzeige} for w in z.woerter.values()
+        ]})
 
 
 class ModellInfo(_ModellFuerHeim):
@@ -950,6 +969,7 @@ def ansichten_anmelden(hass: HomeAssistant) -> None:
         DatenAnsicht, ListeAnsicht, TabelleAnsicht, AudioAnsicht, UrteilAnsicht, HochladenAnsicht, AufnahmeAnsicht,
         AktionAnsicht, RaumAnsicht, RaumAudio, TrainerAuftrag, TrainerListe, TrainerAudio, TrainerRaum, TrainerModell,
         TrainerStatus,
-        TrainerErgebnis, TrainerGehoert, TrainerVergleich, ClipsAnsicht, ClipsPing, ModellInfo, ModellDatei,
+        TrainerErgebnis, TrainerGehoert, TrainerVergleich, ClipsAnsicht, ClipsPing, ModellWoerter,
+        ModellInfo, ModellDatei,
     ):
         hass.http.register_view(ansicht())
